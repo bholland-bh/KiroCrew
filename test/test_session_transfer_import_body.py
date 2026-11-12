@@ -814,8 +814,8 @@ def _marks_outside_strings(doc: str) -> int:
 
 
 def test_the_document_measure_counts_messages_across_chunk_boundaries(tmp_path, monkeypatch):
-    """Every message is counted exactly once, including one whose key straddles
-    a read boundary, and the count never has to hold the document."""
+    """Every message object is counted exactly once, plus the outer document,
+    whatever the read boundary, and the count never has to hold the document."""
     from kiro_crew.dashboard import session_transfer as st
 
     doc = json.dumps(_valid(messages=[{"role": "user", "content": "x", "ts": ""}] * 50))
@@ -824,7 +824,7 @@ def test_the_document_measure_counts_messages_across_chunk_boundaries(tmp_path, 
     marks = _marks_outside_strings(doc)
     for chunk in (1, 2, 5, 6, 7, 64, 1 << 20):
         monkeypatch.setattr(st, "_CHUNK_BYTES", chunk)
-        assert st._measure_document(p) == (len(doc.encode()), 50, marks, 3), chunk
+        assert st._measure_document(p) == (len(doc.encode()), 51, marks, 3), chunk
 
 
 def test_the_value_count_skips_marks_inside_strings(tmp_path, monkeypatch):

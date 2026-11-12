@@ -109,13 +109,6 @@ _JSON_STRING = re.compile(rb'"[^"]*"')
 _PER_MESSAGE_BYTES = 1024
 
 
-#: The key every message carries, counted to size the allowance above. In JSON
-#: text a quote inside a string is escaped, so these bytes appear only where a
-#: message's ``role`` key (or the rare bare "role" value) does; an overcount
-#: only reserves more.
-_MESSAGE_MARKER = b'"role"'
-
-
 #: What each JSON value costs once parsed, whatever the document's shape. Every
 #: value but the outermost follows one of :data:`_STRUCTURAL_MARKS` (an array's
 #: first element its ``[``, a later one its ``,``, an object's key its ``{`` or
@@ -433,23 +426,25 @@ def _parse_factor(text_width: int, string_width: int) -> int:
 
 
 def _measure_document(path: Path) -> tuple[int, int, int, int]:
-    """The size of the document at *path*, how many messages it holds, how many
+    """The size of the document at *path*, how many rows it can build, how many
     JSON values it can hold at most, and what parsing it costs as a multiple of
     its size (:func:`_parse_factor`). **Blocking IO, thread-safe.**
 
-    Read a chunk at a time so the document is never resident for it. Messages
-    are :data:`_MESSAGE_MARKER` occurrences; each chunk keeps a short tail of the
-    previous one so a marker or escape split across a boundary is still seen,
-    once. Values are :data:`_STRUCTURAL_MARKS` outside strings: escapes are
-    dropped first so every remaining quote delimits a string, string contents
-    are cut out, and a string still open at the end of a chunk carries over.
+    Read a chunk at a time so the document is never resident for it. Every row
+    (a message or a section marker) is a JSON object, so rows are bounded by the
+    ``{`` outside strings: a key's spelling, escaped or not, cannot hide one.
+    Values are :data:`_STRUCTURAL_MARKS` outside strings: escapes are dropped
+    first so every remaining quote delimits a string, string contents are cut
+    out, and a string still open at the end of a chunk carries over. Each chunk
+    keeps a short tail of the previous one so an escape split across a boundary
+    is still seen.
     """
     size = path.stat().st_size
     messages = 0
     values = 0
     text_width = 1
     string_width = 1
-    keep = max(len(_MESSAGE_MARKER), 6) - 1
+    keep = 5
     tail = b""
     in_string = False
     pending = b""  # trailing backslashes held so an escape pair is never split
@@ -459,7 +454,6 @@ def _measure_document(path: Path) -> tuple[int, int, int, int]:
             if not chunk:
                 break
             window = tail + chunk
-            messages += window.count(_MESSAGE_MARKER)
             if text_width < 4:
                 if _NON_BMP_LEAD.search(chunk):
                     text_width = 4
@@ -492,6 +486,7 @@ def _measure_document(path: Path) -> tuple[int, int, int, int]:
             if opened >= 0:
                 body = body[:opened]
                 in_string = True
+            messages += body.count(b"{")
             values += sum(body.count(mark) for mark in _STRUCTURAL_MARKS)
     string_width = max(string_width, text_width)
     return size, messages, values, _parse_factor(text_width, string_width)
