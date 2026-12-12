@@ -17190,6 +17190,21 @@
         "live_view": "Live-Ansicht des Agentenfensters",
         "live_view_summary": "Teammitglieder sehen sie nie."
       },
+      "computerUsePrivateDesktop": {
+        "label": "Privater Desktop",
+        "offer_title": "Privaten Desktop starten",
+        "offer_what": "Ein verborgener Bildschirm auf diesem Computer, auf dem der Agent Apps öffnet.",
+        "offer_risk": "Nur dieses Computerkonto kann ihn erreichen. Apps, die der Agent dort öffnet, können die Dateien und das Netzwerk dieses Kontos nutzen, bis du ihn in den Einstellungen beendest.",
+        "start_action": "Privaten Desktop starten",
+        "missing_title": "Installiere die fehlenden Programme",
+        "unavailable_title": "Der private Desktop kann hier nicht laufen",
+        "failed_title": "Der private Desktop läuft nicht",
+        "stuck_title": "{{productName}} neu starten",
+        "row_running": "Läuft. Offene Apps: {{count}}.",
+        "row_idle": "Startet, sobald der Agent Computer Use das nächste Mal nutzt.",
+        "row_starting": "Wird gestartet.",
+        "row_not_running": "Läuft nicht."
+      },
       "computerUseSetup": {
         "dialog_title": "Computer Use einrichten",
         "loading": "Einrichtungsstatus wird gelesen…",
@@ -18081,6 +18096,7 @@
           "hint_deny_all_off": "Schaltet alle integrierten Regeln aus, die Befehle sperren.",
           "hint_deny_rules": "Ändert, welche Regeln zum Sperren von Befehlen gelten.",
           "hint_computer_use_on": "Lässt Agents Bildschirm, Tastatur und Maus dieses Computers steuern.",
+          "hint_private_desktop_on": "Lässt Agents Apps auf einem privaten Desktop außerhalb ihrer Sandbox ausführen.",
           "hint_section": "Dieser Teil der Datei enthält Sicherheitseinstellungen.",
           "no_key_changes": "Keine Einstellung wurde geändert. Nur die Formatierung der Datei ist anders.",
           "truncated": "Es wurden mehr Schlüssel geändert, als hier aufgeführt sind.",

@@ -1,7 +1,7 @@
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { motion } from 'framer-motion'
-import { SettingsSection, SettingsCard } from '../../components/settings'
+import { SettingsSection, SettingsCard, SettingsToggle } from '../../components/settings'
 import { AppWindow, AppWindowMac, CircleHelp, ExternalLink, FileTerminal, RotateCcw, SquareTerminal, type LucideIcon } from 'lucide-react'
 import { Badge, Btn, FormSkeleton } from '../../components/ui'
 import ErrorNotice from '../../components/ErrorNotice'
@@ -21,6 +21,9 @@ import {
   macosCheckPassed,
   openSystemSettings,
   permissionStep,
+  privateDesktopPollInterval,
+  privateDesktopReplacesSession,
+  privateDesktopStarting,
   problemText,
   readinessFor,
   requestGrant,
@@ -186,12 +189,59 @@ function Row({ label, children, testId }: { label: string; children: React.React
   )
 }
 
+type PrivateDesktopBlock = NonNullable<ComputerUseSetupDoc['private_desktop']>
+
+/** The private desktop row's text for a desktop that is not running yet. */
+const PRIVATE_WAITING_KEY: Partial<Record<PrivateDesktopBlock['state'], string>> = {
+  idle: 'pages.settings.computerUsePrivateDesktop.row_idle',
+  starting: 'pages.settings.computerUsePrivateDesktop.row_starting',
+}
+
+/** The row of a Linux gateway's private desktop while its key is on: the setting's own
+ *  switch, on, with what the desktop is doing as its line. Switching it off posts the one
+ *  stop action, which closes the apps of a running desktop and cancels a start; the
+ *  document that action answers with is what shows next, so a refused stop keeps the row.
+ *  The switch only turns the key off: Start in the setup dialog is the one way on. One
+ *  that did not go through offers the agent hand-off where the card's other notices do
+ *  (`handoff`). */
+function PrivateDesktopRow({ doc, handoff = false }: { doc: ComputerUseSetupDoc; handoff?: boolean }) {
+  const actionMut = useComputerUseSetupAction()
+  const block = doc.private_desktop
+  if (!block || block.state === 'off') return null
+  const waitingKey = PRIVATE_WAITING_KEY[block.state]
+  const status = block.state === 'running'
+    ? i18nT('pages.settings.computerUsePrivateDesktop.row_running', { count: block.apps })
+    : i18nT(waitingKey ?? 'pages.settings.computerUsePrivateDesktop.row_not_running')
+  return (
+    <div data-testid="cu-private-row" data-state={block.state}>
+      <SettingsToggle
+        // no-config-key: the key lives in the keystone computer_use.json, which only the setup route's Start and Stop write
+        label={i18nT('pages.settings.computerUsePrivateDesktop.label')}
+        // No search entry leads here (settingsCoverage UNINDEXED_PRIMITIVES), so no deep-link anchor either.
+        anchor={false}
+        description={<span data-testid="cu-private-status">{status}</span>}
+        checked
+        busy={actionMut.isPending}
+        onChange={on => { if (!on) actionMut.mutate('stop_private_desktop') }}
+      />
+      <ErrorNotice
+        variant="inline"
+        className="pt-1"
+        askAgent={handoff}
+        testId="cu-private-stop-error"
+        message={actionMut.isError ? i18nT('pages.settings.computerUseSetup.action_failed') : null}
+      />
+    </div>
+  )
+}
+
 /**
  * Settings -> Computer Use, the setup status card: what is ready at a glance,
  * one primary action for whatever is missing, restart for a driver that is
  * installed, and diagnostics folded away.
  *
- * Reads the shared setup document once; the dialog it opens does the polling.
+ * Reads the shared setup document, and again while the private desktop starts
+ * or is stuck (`privateDesktopPollInterval`); the dialog it opens polls the rest.
  * The macOS grant rows read `permissions`, the config payload's out-of-process
  * probe, which the panel's config query re-polls on macOS until both grants
  * settle or its bound runs out.
@@ -220,7 +270,15 @@ export function ComputerUseSetupStatus({
    *  `draftNodes` / `draftWidth` limit drafts. */
   handoff?: boolean
 }) {
-  const setupQ = useComputerUseSetupQuery()
+  // The private desktop's state and when it began, so its poll keeps the dialog's bound.
+  const moving = useRef<{ state?: string; since: number }>({ since: Date.now() })
+  const setupQ = useComputerUseSetupQuery({
+    refetchInterval: d => {
+      const state = d?.private_desktop?.state
+      if (state !== moving.current.state) moving.current = { state, since: Date.now() }
+      return privateDesktopPollInterval(d, moving.current.since, Date.now())
+    },
+  })
   const actionMut = useComputerUseSetupAction()
   const doc = setupQ.data
   // The person is now in macOS's prompt or System Settings: restart the grant poll's bound.
@@ -267,7 +325,9 @@ export function ComputerUseSetupStatus({
   const missingPane =
     doc.driver.kind === 'native' ? (['accessibility', 'screen_recording'] as SetupPane[]).find(p => permissions[p] === 'missing') : undefined
   const desktop = doc.platform === 'windows' || doc.platform === 'linux'
-  const primaryKey = locked
+  // While the private desktop starts, no control but its row's switch acts on it.
+  const starting = privateDesktopStarting(doc)
+  const primaryKey = locked || starting
     ? null
     : readiness === 'off'
       ? 'pages.settings.computerUseSetup.set_up_action'
@@ -279,7 +339,8 @@ export function ComputerUseSetupStatus({
   // setup is ready, or after a check that did not pass. Read from the document alone,
   // so no grant reading, advisory as it is, can hide it.
   const checked = doc.state === 'ready' && !doc.problem
-  const canVerify = (checked || retriesCheck(doc)) && runsDesktopCheck(doc)
+  // While the private desktop starts, a check would race the start.
+  const canVerify = !starting && (checked || retriesCheck(doc)) && runsDesktopCheck(doc)
   // The rows are the last ones read. The More card (`details`) shows no notice: the
   // summary beside it carries it. Hand-off follows `handoff`, as for every notice here.
   const rereadFailed = setupQ.isError && summary ? (
@@ -337,6 +398,7 @@ export function ComputerUseSetupStatus({
           <Row label={i18nT('pages.settings.computerUseSetup.row_status')}>
             <Badge variant={READINESS_VARIANT[readiness]}>{i18nT(READINESS_KEY[readiness])}</Badge>
           </Row>
+          <PrivateDesktopRow doc={doc} handoff={handoff} />
           {problem ? (
             <div className="pt-1" data-testid="cu-status-problem">
               <ErrorNotice variant="inline" askAgent={handoff} message={problem} />
@@ -425,7 +487,7 @@ export function ComputerUseSetupStatus({
               ))}
             </dl>
             {/* The backend's standing limits are reference, written for the agent too, so they stay folded here. */}
-            {doc.limitations.length > 0 && (
+            {doc.limitations.length > 0 && !privateDesktopReplacesSession(doc) && (
               <div className="pt-2" data-testid="cu-status-limitations">
                 <p className="m-0 text-text">{i18nT('pages.settings.computerUseSetup.limitations_title')}</p>
                 <ul className="m-0 list-disc pl-5">

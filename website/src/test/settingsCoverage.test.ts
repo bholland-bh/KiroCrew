@@ -72,7 +72,7 @@ const UNMAPPED_PANELS: Record<string, string> = {
   'BrowserEngineSection.tsx': "the Browser tab's Engine row under More (Harness and Chromium versions) with a Redownload action; status and one action, no setting of its own",
   'BrowserStatusCard.tsx': "the Browser tab's main card (browser, status dot, one state-dependent Install / Retry / Allow / Connect / Disconnect action); it reports the engine and holds no setting",
   'ComputerUseSetupDialog.tsx': "the Computer Use setup dialog that walks the install and macOS permission steps; it runs setup actions and holds no setting",
-  'ComputerUseSetupStatus.tsx': "the Computer Use tab's setup summary and the setup details under More (status, one primary action, Restart driver / Run check, diagnostics); it reports and acts on the driver and holds no setting",
+  'ComputerUseSetupStatus.tsx': "the Computer Use tab's setup summary and the setup details under More (status, one primary action, Restart driver / Run check, diagnostics, and the private desktop's switch while it is on); it reports and acts on the driver, and its one switch is kept out of search (UNINDEXED_PRIMITIVES)",
   'KiroHarnessFallbackNote.tsx': 'informational note ChatPanel mounts above the fallback pickers on a Kiro harness, zero controls',
   'RotateByNote.tsx': "the Secrets tab's read-only rotate-by line and Rotation due chip under a vault entry, zero controls",
   'ChannelDisabledPanel.tsx': 'informational placeholder (locked/loading/error states), zero controls',
@@ -121,6 +121,20 @@ const UNMAPPED_PANELS: Record<string, string> = {
   'WebhooksPanel.tsx': 'status summary card; the real controls live on the /webhooks page',
 }
 
+/**
+ * Settings* primitives a waived panel renders on purpose and keeps out of search,
+ * counted exactly per tag, each with the reason a search entry would mislead.
+ */
+const UNINDEXED_PRIMITIVES: Record<string, { counts: Record<string, number>; reason: string }> = {
+  'ComputerUseSetupStatus.tsx': {
+    counts: { SettingsToggle: 1 },
+    reason:
+      "the private desktop's switch, drawn only while its key is on, where it only turns " +
+      'the key off; Start in the setup dialog is the one way on, so a search entry would ' +
+      'offer a row that is absent whenever the key is off',
+  },
+}
+
 describe('settings coverage gate — PANEL_TAB_MAP completeness', () => {
   it('every panel file is either mapped or explicitly waived', () => {
     const unaccounted = panelFiles().filter(
@@ -138,20 +152,25 @@ describe('settings coverage gate — PANEL_TAB_MAP completeness', () => {
   it('no waived (unmapped) panel renders extractable primitives', () => {
     // The WhatsAppPanel failure mode: primitives in an unmapped file are
     // dropped without any signal. A waived file that gains a primitive must
-    // graduate into PANEL_TAB_MAP.
+    // graduate into PANEL_TAB_MAP, unless UNINDEXED_PRIMITIVES counts it with
+    // the reason search must not offer it.
     const offenders: string[] = []
     for (const file of Object.keys(UNMAPPED_PANELS)) {
       if (!PANEL_PATHS.has(file)) continue
       const source = readPanel(file)
       for (const tag of EXTRACTABLE_PRIMITIVE_TAGS) {
-        if (new RegExp(`<${tag}\\b`).test(source)) offenders.push(`${file}: <${tag}>`)
+        const found = source.match(new RegExp(`<${tag}\\b`, 'g'))?.length ?? 0
+        const kept = UNINDEXED_PRIMITIVES[file]?.counts[tag] ?? 0
+        if (found !== kept) offenders.push(`${file}: <${tag}> ${found} (kept out of search ${kept})`)
       }
     }
     expect(
       offenders,
       'A panel waived as "no searchable settings" now renders an extractable ' +
       'primitive, which PANEL_TAB_MAP silently drops. Move the file from ' +
-      'UNMAPPED_PANELS into PANEL_TAB_MAP in scripts/settingsExtract.ts.',
+      'UNMAPPED_PANELS into PANEL_TAB_MAP in scripts/settingsExtract.ts, or count ' +
+      'it in UNINDEXED_PRIMITIVES with the reason search must not offer it. A ' +
+      'count above the one found means stale accounting: lower it.',
     ).toEqual([])
   })
 
@@ -170,6 +189,11 @@ describe('settings coverage gate — PANEL_TAB_MAP completeness', () => {
     expect(
       Object.keys(UNMAPPED_PANELS).filter(f => f in PANEL_TAB_MAP),
       'A panel is both mapped and waived — remove it from UNMAPPED_PANELS.',
+    ).toEqual([])
+    // A primitive kept out of search belongs to a waived panel; a mapped one is indexed.
+    expect(
+      Object.keys(UNINDEXED_PRIMITIVES).filter(f => !(f in UNMAPPED_PANELS)),
+      'UNINDEXED_PRIMITIVES names a file that is not a waived panel: prune it.',
     ).toEqual([])
   })
 
