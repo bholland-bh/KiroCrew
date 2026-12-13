@@ -40,6 +40,7 @@ from kiro_crew import platform_compat
 from kiro_crew.acp import launch as launch_mod
 from kiro_crew.acp.claude_settings_sources import (
     CLAUDE_SETTINGS_MAX_BYTES,
+    project_file_keeps_its_mode,
     read_claude_settings_bytes,
 )
 from kiro_crew.acp.client_claude_file_asks import (  # noqa: F401  (facade surface)
@@ -442,8 +443,9 @@ def _exclude_foreign_local_settings(
     """Leave a project-owned ``settings.local.json`` out of this session.
 
     The project's file stays exactly as it is: never written, and read only
-    for its ``permissions.deny`` and ``permissions.ask`` rules (below), never
-    for its mode. The
+    for its ``permissions.deny`` and ``permissions.ask`` rules (below), and for
+    whether it names a mode that does not escalate, which Crew's inline
+    ``default`` then leaves alone. The
     session loads only the ``user`` setting source and carries Crew's
     payload inline as ``options.settings`` (the flag tier). Neither the
     project's ``settings.local.json`` nor a checked-in
@@ -521,6 +523,10 @@ def _exclude_foreign_local_settings(
         return False
     if not isinstance(inline, dict):
         return False
+    if not requested and project_file_keeps_its_mode(local_settings):
+        # The session starts in that file's own mode (``plan``, ``dontAsk``), so
+        # Crew's inline ``default`` must not outrank it.
+        inline.get("permissions", {}).pop("defaultMode", None)
     project_rules: list[tuple[str, str]] = []
     for name in _CLAUDE_PROJECT_SETTINGS_FILES:
         found = _project_settings_restrictions_for(self, local_settings.parent / name)
@@ -1226,10 +1232,11 @@ async def _pin_claude_starting_mode(self: ClaudeAcpClient, resp: dict) -> str | 
     sent none is left alone. There a reported mode that is the one Crew
     requested (the ``auto`` opt-in) is the session's own and is kept; any
     other approving mode is pinned, so a requested ``auto`` that resumes in
-    ``bypassPermissions`` is moved too. With no request the seed names no
-    ``defaultMode``, so a ``session/new`` starts in the mode the user's own
-    settings name (a ``~/.claude`` ``auto``, for one). A ``session/load``
-    starts in the mode its transcript was left in, whatever was requested.
+    ``bypassPermissions`` is moved too. With no request the seed names
+    ``default`` unless another settings file picks the mode, so a
+    ``session/new`` starts in ``default`` or in the mode the user's own settings
+    name (a ``~/.claude`` ``auto``, for one). A ``session/load`` starts in the
+    mode its transcript was left in, whatever was requested.
 
     The exclusion is never taken when Crew requested a mode of its own, or
     when the installed adapter is below
