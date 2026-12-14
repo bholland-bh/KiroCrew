@@ -238,6 +238,10 @@ def _interactive_approval(
             await _soft_confirm.audit_unattended(
                 event, session_key=parent_session_key, agent=source, surface=source or "background"
             )
+        # A plan handoff alone is held from every shortcut but a live YOLO and the
+        # parent chat's Trust, and its waiting card is not person-only, so a Trust
+        # or YOLO switch answers it (``person_ask.held_past_trust``).
+        _plan_only = _person_term == person_ask.PLAN_TERM and not _held_call
         # Passed only when set, so every other request is made exactly as before.
         _person_only: dict[str, Any] = (
             {
@@ -245,10 +249,11 @@ def _interactive_approval(
                 **person_ask.aws_card_mark(_person_term),
                 **await person_ask.soft_card_mark(_person_term, event),
             }
-            if _person_term
+            if _person_term and _person_term != person_ask.PLAN_TERM
             else {}
         )
         _held_call = _held_call or bool(_person_term)
+        _trust_grant_eligible = _child_grant_eligible and (_plan_only or not _held_call)
         if _held_call:
             _child_grant_eligible = False
         # A tool request's id is the backend's JSON-RPC id, counted per connection,
@@ -417,7 +422,7 @@ def _interactive_approval(
                 return _by_host(True)
 
         # Check both YOLO sources: Slack handler (!yolo on) and dashboard UI
-        if safety_override().is_active() and _child_grant_eligible:
+        if safety_override().is_active() and _trust_grant_eligible:
             return _by_host(True)
 
         if self.dashboard_state:
@@ -453,7 +458,7 @@ def _interactive_approval(
                 # A Crew Mode card trust ("Trust this worker") is a slot trust
                 # here like any other (``_slot_is_trusted``): it covers the
                 # worker's spawn_run and its subagents' tools.
-                if _ps_trusted and _held_call:
+                if _ps_trusted and _held_call and not _trust_grant_eligible:
                     # Slot IS trusted; a limit the Bot's move could not apply
                     # is what blocks the auto-approve, so the audit names it.
                     _sel_log(
@@ -462,7 +467,7 @@ def _interactive_approval(
                         outcome="not_auto_approved",
                         resources=_safe_title,
                     )
-                elif _ps_trusted and not _child_grant_eligible:
+                elif _ps_trusted and not _trust_grant_eligible:
                     # Slot IS trusted; the fidelity gate is what blocks
                     # the auto-approve. A distinct audit reason — an
                     # auditor reading "not_trusted" for a trusted slot

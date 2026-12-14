@@ -1423,7 +1423,7 @@ class TurnDriver:
                     await self.provider.reject_tool(event.request_id, **reject_kwargs)
                     continue
                 from kiro_crew.mate_held_rules import held_for
-                from kiro_crew.person_ask import held_phrases, soft_card_line
+                from kiro_crew.person_ask import held_past_trust, held_phrases, soft_card_line
 
                 # A held Bot limit (``mate_held_rules``), or a call only a person
                 # may approve (``person_ask``): only a person
@@ -1512,14 +1512,23 @@ class TurnDriver:
                 # no buttons, no decider wait.
                 #  - hook: auto_approve_subagent_spawn -> spawn_run
                 #  - per-session Trust / global YOLO (injected predicate)
+                #  A plan handoff alone passes the session's Trust or YOLO only.
                 _auto_reason = ""
-                if _held:
+                if held_past_trust(_held):
                     pass
-                elif self.auto_approve_tool is not None and self.auto_approve_tool(event):
+                elif (
+                    not _held
+                    and self.auto_approve_tool is not None
+                    and self.auto_approve_tool(event)
+                ):
                     _auto_reason = "hook_auto_approve"
                 elif self.auto_approve_session is not None and self.auto_approve_session():
                     _auto_reason = "session_trust"
-                elif self.auto_approve_sender is not None and self.auto_approve_sender(event):
+                elif (
+                    not _held
+                    and self.auto_approve_sender is not None
+                    and self.auto_approve_sender(event)
+                ):
                     _auto_reason = "sender_trust"
                 if _auto_reason:
                     approval_sent = await self.provider.approve_tool(event.request_id)
@@ -1544,7 +1553,7 @@ class TurnDriver:
                 # The prompt is answerable from its dispatch: its wait starts here.
                 _asked = trace_steps.asked_now()
                 if (
-                    self.approval_mode == APPROVAL_INTERACTIVE or _held
+                    self.approval_mode == APPROVAL_INTERACTIVE or self._held_for_person(_held)
                 ) and self.decider is not None:
                     # The prompt names the tool from the PERMISSION event's own
                     # title, and its purpose from the tool_call that shares the
@@ -1874,6 +1883,21 @@ class TurnDriver:
         except Exception:
             logger.debug("host-deny steer notice failed; rejecting anyway", exc_info=True)
 
+    def _held_for_person(self, held: list[str] | None) -> bool:
+        """Whether *held* leaves the call to a person under this driver's mode.
+
+        ``auto`` and a permitted ``trust`` answer a plan handoff alone
+        (``person_ask.held_past_trust``), as Trust and YOLO do on the dashboard.
+        """
+        from kiro_crew.approval_mode_policy import session_mode_permitted
+        from kiro_crew.person_ask import held_past_trust
+
+        if not held:
+            return False
+        if held_past_trust(held) or self.approval_mode not in (APPROVAL_AUTO, APPROVAL_TRUST):
+            return True
+        return self.approval_mode == APPROVAL_TRUST and not session_mode_permitted("trust")
+
     async def _approve(
         self,
         event: Any,
@@ -1889,12 +1913,10 @@ class TurnDriver:
         """
         from kiro_crew.approval_mode_policy import session_mode_permitted
 
-        if held:
+        if self._held_for_person(held):
             # Only a decider reaches a person, and under ``auto`` or ``trust`` most
             # channels build none (messaging.md, "A held request skips the ladder"),
-            # so a held call is refused there, never approved. A plan handoff gets
-            # here only from a dashboard chat resumed in a channel, and that chat
-            # asks for its plans on a turn sent from the dashboard.
+            # so a held call is refused there, never approved.
             if self.decider is None:
                 return False
         elif self.approval_mode == APPROVAL_AUTO:

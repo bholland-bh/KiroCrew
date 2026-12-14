@@ -1,14 +1,15 @@
-"""Channel paths hold a KAS plan handoff for a person (G3).
+"""Channel paths hold a KAS plan handoff for a person, except under YOLO or Trust.
 
-The dashboard's trust rungs leave a KAS workflow plan handoff
-(``_meta.kiro.toolId: "update_workflow"``) to the person in every mode
-(``person_ask``). A chat model's own question is a
+A KAS workflow plan handoff (``_meta.kiro.toolId: "update_workflow"``) is one of
+``person_ask``'s sources. On a channel path a live YOLO or a Trust grant answers
+it like any other request (``person_ask.held_past_trust``), as on the dashboard
+chat path; a hook rule, a spawn rule or a default approval leaves it to the
+person, and a path with no approver refuses it. A chat model's own question is a
 ``_kiro/userInput`` request answered on the elicitation path, not a hold here.
 
-Every channel path with its own auto-approve rules must hold it too. Each test
-below drives a rung that approves an ordinary request and asserts the KAS one is
-NOT approved; the paired ordinary request proves the rung itself is live, so the
-assertion fails as soon as the hold is removed.
+Each holding test drives a rung that approves an ordinary request and asserts the
+KAS one is NOT approved; the paired ordinary request proves the rung itself is
+live, so the assertion fails as soon as the hold is removed.
 """
 
 from __future__ import annotations
@@ -114,15 +115,20 @@ def _drive(event: AcpEvent, **kw) -> tuple[_Provider, _Renderer]:
     return provider, renderer
 
 
-#: Every driver rung that approves an ordinary request on its own.
-_DRIVER_RUNGS = [
+#: The driver rungs a Trust or YOLO grant makes: they answer a plan handoff too.
+_DRIVER_GRANT_RUNGS = [
     pytest.param({"approval_mode": APPROVAL_AUTO}, id="mode-auto"),
     pytest.param({"approval_mode": APPROVAL_TRUST}, id="mode-trust"),
-    pytest.param({"approval_mode": APPROVAL_TRUST_READS}, id="mode-trust-reads"),
     pytest.param(
         {"approval_mode": APPROVAL_INTERACTIVE, "auto_approve_session": lambda: True},
         id="session-trust-or-yolo",
     ),
+]
+
+#: The driver rungs that approve an ordinary request by a rule: they leave a plan
+#: handoff to the person.
+_DRIVER_HOLDING_RUNGS = [
+    pytest.param({"approval_mode": APPROVAL_TRUST_READS}, id="mode-trust-reads"),
     pytest.param(
         {"approval_mode": APPROVAL_INTERACTIVE, "auto_approve_tool": lambda event: True},
         id="spawn-hook",
@@ -133,6 +139,8 @@ _DRIVER_RUNGS = [
     ),
 ]
 
+_DRIVER_RUNGS = _DRIVER_GRANT_RUNGS + _DRIVER_HOLDING_RUNGS
+
 
 class TestTurnDriverHoldsForAPerson:
     @pytest.mark.parametrize("rung", _DRIVER_RUNGS)
@@ -140,17 +148,37 @@ class TestTurnDriverHoldsForAPerson:
         provider, _ = _drive(_ordinary(), **rung)
         assert provider.approved == ["rq1"]
 
+    @pytest.mark.parametrize("with_buttons", [False, True])
     @pytest.mark.parametrize("make", _PERSON_ONLY)
-    @pytest.mark.parametrize("rung", _DRIVER_RUNGS)
-    def test_no_rung_answers_it_and_without_buttons_it_is_refused(self, rung, make):
+    @pytest.mark.parametrize("rung", _DRIVER_GRANT_RUNGS)
+    def test_trust_or_yolo_answers_it_unasked(self, rung, make, with_buttons):
+        """A channel's ``auto`` or ``trust`` mode, or its session Trust or YOLO, approves
+        a plan handoff like any other request, with or without buttons to draw."""
+        asked: list = []
+
+        async def decider(event):  # pragma: no cover - must not be reached
+            asked.append(event.request_id)
+            return False
+
+        # Given: a channel turn under a Trust or YOLO rung
+        kw = {"decider": decider} if with_buttons else {}
+        # When: KAS asks to approve a workflow plan
+        provider, renderer = _drive(make(), **kw, **rung)
+        # Then: it goes ahead, and nobody is asked
+        assert provider.approved == ["rq1"]
+        assert renderer.prompts == [] and asked == []
+
+    @pytest.mark.parametrize("make", _PERSON_ONLY)
+    @pytest.mark.parametrize("rung", _DRIVER_HOLDING_RUNGS)
+    def test_no_rule_answers_it_and_without_buttons_it_is_refused(self, rung, make):
         provider, renderer = _drive(make(), **rung)
         assert provider.approved == []
         assert provider.rejected == ["rq1"]
         assert renderer.prompts == []
 
     @pytest.mark.parametrize("make", _PERSON_ONLY)
-    @pytest.mark.parametrize("rung", _DRIVER_RUNGS)
-    def test_the_person_decides_through_the_buttons_in_every_mode(self, rung, make):
+    @pytest.mark.parametrize("rung", _DRIVER_HOLDING_RUNGS)
+    def test_the_person_decides_through_the_buttons_past_every_rule(self, rung, make):
         asked: list = []
 
         async def decider(event):
@@ -169,7 +197,7 @@ class TestTurnDriverHoldsForAPerson:
         async def decider(event):
             return False
 
-        provider, _ = _drive(make(), approval_mode=APPROVAL_AUTO, decider=decider)
+        provider, _ = _drive(make(), approval_mode=APPROVAL_TRUST_READS, decider=decider)
         assert provider.approved == []
         assert provider.rejected == ["rq1"]
 
@@ -243,28 +271,45 @@ class TestGatewayBackgroundApprovalHolds:
         gateway.dashboard_state.request_approval.assert_not_awaited()
 
     @pytest.mark.parametrize("make_event", _PERSON_ONLY)
-    @pytest.mark.parametrize("rung", ["auto-approve-source", "approval-yolo", "slot-trust"])
+    @pytest.mark.parametrize("rung", ["auto-approve-source", "approval-yolo"])
     @pytest.mark.asyncio
     async def test_the_kas_request_goes_to_the_person(self, monkeypatch, rung, make_event):
+        """A source's auto-approve rule and the CLI's ``--approval yolo`` flag leave a
+        plan handoff to the person."""
         make, parent = _gateway_rungs(monkeypatch)[rung]
         gateway = make()
         approve = gateway._interactive_approval("cron")
         assert await approve(make_event(), parent) is False
         gateway.dashboard_state.request_approval.assert_awaited_once()
-        # Parked for the person: no later all-slots trust/yolo sweep may settle it.
-        assert gateway.dashboard_state.request_approval.await_args.kwargs["person_only"] is True
+        # Not marked person-only: a Trust or YOLO switch while it waits answers it.
+        assert "person_only" not in gateway.dashboard_state.request_approval.await_args.kwargs
 
     @pytest.mark.parametrize("make_event", _PERSON_ONLY)
     @pytest.mark.asyncio
-    async def test_yolo_does_not_answer_it(self, monkeypatch, make_event):
+    async def test_the_parent_chats_trust_answers_it(self, monkeypatch, make_event):
+        # Given: a background request whose parent chat is in Trust
+        make, parent = _gateway_rungs(monkeypatch)["slot-trust"]
+        gateway = make()
+        approve = gateway._interactive_approval("cron")
+        # When: KAS asks to approve a workflow plan
+        # Then: it goes ahead, and nobody is asked
+        assert await approve(make_event(), parent) is True
+        gateway.dashboard_state.request_approval.assert_not_awaited()
+
+    @pytest.mark.parametrize("make_event", _PERSON_ONLY)
+    @pytest.mark.asyncio
+    async def test_a_live_yolo_answers_it(self, monkeypatch, make_event):
         import kiro_crew.slack.gateway as gw
 
+        # Given: a live YOLO
         monkeypatch.setattr(gw, "safety_override", lambda: SimpleNamespace(is_active=lambda: True))
         gateway = _gateway()
         approve = gateway._interactive_approval("cron")
         assert await approve(_ordinary(), "") is True
-        assert await approve(make_event(), "") is False
-        gateway.dashboard_state.request_approval.assert_awaited_once()
+        # When: KAS asks to approve a workflow plan
+        # Then: it goes ahead, and nobody is asked
+        assert await approve(make_event(), "") is True
+        gateway.dashboard_state.request_approval.assert_not_awaited()
 
     @pytest.mark.parametrize("make_event", _PERSON_ONLY)
     @pytest.mark.asyncio
@@ -370,13 +415,28 @@ class TestAgentChannelHolds:
     @pytest.mark.parametrize("make_event", _PERSON_ONLY)
     @pytest.mark.parametrize("via", ["channel-trust", "yolo"])
     @pytest.mark.asyncio
-    async def test_the_kas_request_goes_to_the_card(self, via, make_event):
+    async def test_channel_trust_or_yolo_answers_it(self, via, make_event):
         from kiro_crew.channel import _stream_task
 
+        # Given: an agent channel under channel trust or a live YOLO
         agent = _agent()
         ch = _channel(agent, trusted=via == "channel-trust")
         client = _client(make_event())
+        # When: KAS asks to approve a workflow plan
         await _stream_task(agent, ch, client, "hi", is_yolo=(lambda: via == "yolo"))
+        # Then: it goes ahead with no card
+        client.approve_tool.assert_awaited_once_with("rq1")
+        assert not _approval_posts(ch)
+
+    @pytest.mark.parametrize("make_event", _PERSON_ONLY)
+    @pytest.mark.asyncio
+    async def test_without_trust_or_yolo_it_goes_to_the_card(self, make_event):
+        from kiro_crew.channel import _stream_task
+
+        agent = _agent()
+        ch = _channel(agent, trusted=False)
+        client = _client(make_event())
+        await _stream_task(agent, ch, client, "hi", is_yolo=(lambda: False))
         client.approve_tool.assert_not_awaited()
         assert _approval_posts(ch)
 

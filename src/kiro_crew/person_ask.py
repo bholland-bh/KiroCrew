@@ -14,7 +14,10 @@ Every place that can answer a permission request without a person asks this
 module beside the held Bot limits (``mate_held_rules.held_for``). A call named
 here takes the held path there: no rung approves it on its own, a surface with
 no approver refuses it, and its waiting card carries the person-only mark, so a
-Trust or YOLO grant's sweep of waiting cards leaves it open. A path that reads
+Trust or YOLO grant's sweep of waiting cards leaves it open. A plan handoff is
+the exception there: a live YOLO, a Trust grant and their sweeps answer it
+(:func:`held_past_trust`), while a hook rule, a grant or a default approval
+leaves it to a person and a surface with no approver refuses it. A path that reads
 the organisation's ``ask`` through ``web_ask_rule`` itself asks only
 :func:`plan_handoff` here, so the AWS source does not reach it.
 
@@ -77,6 +80,16 @@ async def held_phrases(event: Any, *, soft_confirm: bool = False) -> list[str]:
     elif soft_confirm and await _soft.held(event):
         phrases = [*phrases, _soft.HELD_PHRASE]
     return phrases
+
+
+def held_past_trust(phrases: list[str]) -> list[str]:
+    """The *phrases* (:func:`held_phrases`) a live YOLO or Trust still leaves to a person.
+
+    Every phrase but a plan handoff's: under YOLO or Trust a plan goes ahead like
+    any other request, as on the dashboard chat path. A hook rule, a grant or a
+    default approval still leaves a plan to a person.
+    """
+    return [phrase for phrase in phrases if phrase != PLAN_HELD_PHRASE]
 
 
 def card_notice(term: str) -> str:

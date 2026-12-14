@@ -1,8 +1,9 @@
 """``person_ask``'s plan source, and every ladder that reads a person-only hold.
 
 A Kiro Agent workflow plan handoff is one of the calls only a person may approve
-(``person_ask.PLAN_TERM``), so it passes no auto-approve rung on any approval
-ladder. :data:`_LADDERS` lists every module that asks ``person_ask`` for all its
+(``person_ask.PLAN_TERM``), so it passes no auto-approve rule on any approval
+ladder; a live YOLO or a Trust grant answers it (``person_ask.held_past_trust``).
+:data:`_LADDERS` lists every module that asks ``person_ask`` for all its
 sources, :data:`_PLAN_ONLY` the ones that read an organisation's ``ask`` through
 ``web_ask_rule`` themselves and ask ``person_ask.plan_handoff`` for the plan alone,
 and :data:`_OWN_HOLD` the ones that hold a plan on their own path. A new module
@@ -32,15 +33,17 @@ _TESTS = Path(__file__).parent
 _LADDERS: dict[str, tuple[str, ...]] = {
     "channel.py": (
         "test_kas_channel_person_hold.py::TestAgentChannelHolds",
-        "test_kas_bulk_grant_person_hold.py::test_a_bulk_grant_leaves_a_held_channel_handoff_pending",
+        "test_kas_bulk_grant_person_hold.py::test_a_bulk_grant_answers_a_waiting_channel_plan_handoff",
     ),
     "messaging/driver.py": ("test_kas_channel_person_hold.py::TestTurnDriverHoldsForAPerson",),
     "slack/gateway_runtime/turn_approvals.py": (
         "test_kas_channel_person_hold.py::TestGatewayBackgroundApprovalHolds",
         "test_kas_channel_person_hold.py::TestHeartbeatNeverApprovesIt",
+        "test_kas_bulk_grant_person_hold.py::test_a_bulk_grant_answers_a_waiting_background_plan_handoff",
     ),
     "slack/handler_runtime/permission_ladder.py": (
-        "test_slack_ladder_held_bot_limit.py::test_a_kas_plan_handoff_reaches_the_prompt_on_every_auto_rung",
+        "test_slack_ladder_held_bot_limit.py::test_auto_trust_or_yolo_answers_a_kas_plan_handoff",
+        "test_slack_ladder_held_bot_limit.py::test_a_kas_plan_handoff_reaches_the_prompt_past_a_hook_or_spawn_rule",
     ),
     "llm_helpers_parts/tool_approval.py": (
         "test_kas_unattended_person_hold.py::test_the_caller_less_default_does_not_answer_a_kas_request",
@@ -48,6 +51,9 @@ _LADDERS: dict[str, tuple[str, ...]] = {
     ),
     "tool_permission.py": (
         "test_kas_unattended_person_hold.py::test_settle_grants_do_not_answer_a_kas_request",
+    ),
+    "dashboard/crew_api_unattended.py": (
+        "test_crew_api_unattended.py::test_a_kas_plan_approval_on_a_listed_tool_is_left_to_the_owner",
     ),
 }
 
@@ -69,9 +75,8 @@ _PLAN_ONLY: dict[str, tuple[str, ...]] = {
 #: Ladders that hold a plan handoff on their own path, with the tests that drive a
 #: plan handoff through them.
 _OWN_HOLD: dict[str, tuple[str, ...]] = {
-    # Waits for the person past the approval window and marks the card
-    # ``person_only`` for the mode-switch sweep; it asks ``person_ask`` for the web
-    # ask and the AWS tool, and drops the plan term it would answer.
+    # Drops the plan term ``person_ask`` answers: a plan takes the path of any
+    # other request there, which a hook rule, Trust or YOLO may answer.
     "dashboard/chat_turn/tool_approval.py": (
         "test_chat_runner_coverage_approval.py::TestRunChatAutoApproveRungs",
     ),
@@ -206,6 +211,24 @@ async def test_a_plan_handoff_is_held_in_every_build():
     assert person_ask.headless_reason([person_ask.PLAN_HELD_PHRASE]) == "kas_plan_handoff_headless"
     assert person_ask.PLAN_HELD_PHRASE in person_ask.card_notice(person_ask.PLAN_TERM)
     assert person_ask.aws_card_mark(person_ask.PLAN_TERM) == {}
+
+
+@pytest.mark.parametrize(
+    "phrases",
+    [
+        [],
+        [person_ask.PLAN_HELD_PHRASE],
+        ["deny shell", person_ask.PLAN_HELD_PHRASE],
+        [person_ask.PLAN_HELD_PHRASE, "the organization's policy asks"],
+    ],
+)
+def test_trust_leaves_every_held_phrase_but_a_plans_to_a_person(phrases):
+    # Given: the held phrases of a call
+    # When: Trust or YOLO reads which of them still need a person
+    kept = person_ask.held_past_trust(phrases)
+    # Then: all of them but a plan handoff's, in order, and reading it twice changes nothing
+    assert kept == [p for p in phrases if p != person_ask.PLAN_HELD_PHRASE]
+    assert person_ask.held_past_trust(kept) == kept
 
 
 @pytest.mark.asyncio

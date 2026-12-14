@@ -1,12 +1,13 @@
-"""An all-slots ``trust`` or a ``yolo`` grant never answers a held KAS plan handoff.
+"""An all-slots ``trust`` or a ``yolo`` grant answers a waiting KAS plan handoff.
 
 ``api_chat_mode`` sweeps every pending background approval
 (``state._approval_futures``) and every channel card (``agent._approval_future``)
-when the grant is not scoped to one slot. A KAS plan handoff waits on the person
-in every mode (``person_ask``), so the sweep must leave it pending while it
-still settles an ordinary request parked beside it. Each test parks one of each,
-makes the grant through the real route, and checks both. The ordinary request
-proves the sweep ran.
+when the grant is not scoped to one slot. A KAS plan handoff that waits for the
+person (a rule such as a source's auto-approve did not answer it) is answered by
+that sweep like any other request (``person_ask.held_past_trust``), while a call
+only a person may approve for another reason, parked beside it, stays pending.
+Each test parks one of each, makes the grant through the real route, and checks
+both.
 """
 
 from __future__ import annotations
@@ -79,30 +80,52 @@ def _ordinary(request_id: str) -> AcpEvent:
     )
 
 
+def _background_approver(state, monkeypatch):
+    """The gateway's background approver for ``cron``, whose auto-approve rule is on."""
+    import kiro_crew.slack.gateway as gw
+
+    monkeypatch.setattr(gw, "safety_override", lambda: SimpleNamespace(is_active=lambda: False))
+    monkeypatch.setattr(gw, "dashboard_slot_key", lambda key: key.removeprefix("dashboard:"))
+    monkeypatch.setattr(gw, "sel", lambda: MagicMock())
+    gateway = gw.GatewayOrchestrator.__new__(gw.GatewayOrchestrator)
+    gateway.sessions = MagicMock()
+    gateway.slack = None
+    gateway._owner_id = ""
+    gateway.dashboard_state = state
+    gateway._cfg = MagicMock()
+    gateway._cfg.hooks.get = MagicMock(return_value=["cron"])
+    gateway._approval_mode = None
+    return gateway._interactive_approval("cron")
+
+
 @pytest.mark.parametrize("grant", _GRANTS)
 @pytest.mark.asyncio
-async def test_a_bulk_grant_leaves_a_held_background_handoff_pending(state, grant) -> None:
+async def test_a_bulk_grant_answers_a_waiting_background_plan_handoff(
+    state, grant, monkeypatch
+) -> None:
+    # Given: a cron's plan handoff its auto-approve rule left to the person, beside a
+    # call only a person may approve
+    approve = _background_approver(state, monkeypatch)
     loop = asyncio.get_running_loop()
+    plan = loop.create_task(approve(_plan("rq-plan"), ""))
     held = loop.create_task(
-        state.request_approval("bg-plan", "subagent", "Approve the workflow plan", person_only=True)
+        state.request_approval("bg-held", "subagent", "Fetch a page", person_only=True)
     )
-    plain = loop.create_task(state.request_approval("bg-plain", "subagent", "fs_write"))
     try:
         await async_wait_until(
-            lambda: {"bg-plan", "bg-plain"} <= set(state._approval_futures),
+            lambda: len(state._approval_futures) == 2,
             describe=lambda: "both registrations",
         )
+        # When: the person turns on Trust for every chat, or YOLO
         async with _mode_client(state) as client:
             resp = await client.post("/api/chat/mode", json=grant)
             assert resp.status == 200
-        assert (
-            await await_until(plain, what="the ordinary request") is True
-        ), "the sweep settles an ordinary request"
-        assert not held.done(), "a bulk grant answered a plan handoff nobody clicked"
-        assert not state._approval_futures["bg-plan"].done()
+        # Then: the plan goes ahead, and the other call still waits
+        assert await await_until(plan, what="the plan handoff") is True
+        assert not held.done(), "a bulk grant answered a call only a person may approve"
     finally:
-        state.resolve_approval("bg-plan", False)
-        await _settle(held, plain)
+        state.resolve_approval("bg-held", False)
+        await _settle(plan, held)
 
 
 def _member(name: str):
@@ -142,11 +165,12 @@ def _client(event):
 
 @pytest.mark.parametrize("grant", _GRANTS)
 @pytest.mark.asyncio
-async def test_a_bulk_grant_leaves_a_held_channel_handoff_pending(
+async def test_a_bulk_grant_answers_a_waiting_channel_plan_handoff(
     state, grant, _floor_monkeypatch
 ) -> None:
     from kiro_crew.channel import _stream_task
 
+    # Given: two agent channel cards waiting, a plan handoff and an ordinary request
     _floor_monkeypatch.setattr("kiro_crew.permission_floor.refusal_for", lambda event, **kw: None)
     planner, worker = _member("planner"), _member("worker")
     ch = _parked_channel([planner, worker])
@@ -164,16 +188,16 @@ async def test_a_bulk_grant_leaves_a_held_channel_handoff_pending(
             lambda: planner._approval_future is not None and worker._approval_future is not None,
             describe=lambda: "both channel cards",
         )
-        held = planner._approval_future
+        # When: the person turns on Trust for every chat, or YOLO
         async with _mode_client(state) as client:
             resp = await client.post("/api/chat/mode", json=grant)
             assert resp.status == 200
+        # Then: both go ahead
         await await_until(plain_turn, what="the ordinary turn")
+        await await_until(plan_turn, what="the plan turn")
         plain_client.approve_tool.assert_awaited_once_with("rq-plain")
-        assert not held.done(), "a bulk grant answered a plan handoff nobody clicked"
-        plan_client.approve_tool.assert_not_awaited()
+        plan_client.approve_tool.assert_awaited_once_with("rq-plan")
     finally:
         if planner._approval_future is not None and not planner._approval_future.done():
             planner._approval_future.set_result("rejected")
         await _settle(plan_turn, plain_turn)
-    plan_client.approve_tool.assert_not_awaited()

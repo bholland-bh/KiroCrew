@@ -1515,21 +1515,23 @@ async def _stream_task(
                 # A moved Bot's limit its worker could not carry exactly
                 # (``mate_held_rules``), or a call only a person may approve
                 # (``person_ask``): neither YOLO, channel trust nor a trusted
-                # command answers a call it covers; it reaches the card.
+                # command answers a call it covers; it reaches the card. A plan
+                # handoff alone is the exception for YOLO and channel trust, and
+                # for their sweep of the waiting card (``held_past_trust``).
                 _person_phrases = await person_ask.held_phrases(event, soft_confirm=not _yolo)
-                _person_held = bool(_person_phrases)
-                _held = (
-                    bool(
-                        await asyncio.to_thread(
-                            mate_held_rules.held_for,
-                            event,
-                            session_key=agent.session_key,
-                            agent=agent.agent_name,
-                        )
+                _person_held = bool(person_ask.held_past_trust(_person_phrases))
+                _bot_held = bool(
+                    await asyncio.to_thread(
+                        mate_held_rules.held_for,
+                        event,
+                        session_key=agent.session_key,
+                        agent=agent.agent_name,
                     )
-                    or _person_held
                 )
-                if not _held and (_yolo or (channel.trusted and session_mode_permitted("trust"))):
+                _held = _bot_held or bool(_person_phrases)
+                if not (_bot_held or _person_held) and (
+                    _yolo or (channel.trusted and session_mode_permitted("trust"))
+                ):
                     approval_outcome = (
                         "auto_approved_yolo" if _yolo else "auto_approved_channel_trust"
                     )
