@@ -440,6 +440,24 @@ async def test_native_ladder_runs_only_the_grantees_own_turn(monkeypatch, sender
 
 
 @pytest.mark.asyncio
+async def test_native_ladder_leaves_a_grantees_plan_approval_to_the_prompt(monkeypatch):
+    """A shared user's own grant is a grant, not the owner's Trust: a Kiro Agent
+    workflow plan approval of their turn still asks (``person_ask.held_past_trust``)."""
+    # Given: a shared user holding a grant of their own on the thread
+    sessions = Sessions()
+    _grant(sessions)
+    client, prompt = await _native_call(monkeypatch, FRIEND, sessions)
+    client.approve_tool.assert_awaited_once_with("r1")
+    # When: KAS asks that user's turn to approve a workflow plan
+    client, prompt = await _native_call(
+        monkeypatch, FRIEND, sessions, harness_tool_id="update_workflow", kas_builtin_ids=True
+    )
+    # Then: the prompt asks the person
+    client.approve_tool.assert_not_awaited()
+    prompt.assert_awaited_once()
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("marks", _NOT_THE_TURNS_OWN, ids=_NOT_OWN_IDS)
 async def test_native_ladder_asks_for_a_helper_agents_call_in_the_grantees_turn(monkeypatch, marks):
     sessions = Sessions()

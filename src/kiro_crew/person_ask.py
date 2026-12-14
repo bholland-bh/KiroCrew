@@ -15,9 +15,10 @@ module beside the held Bot limits (``mate_held_rules.held_for``). A call named
 here takes the held path there: no rung approves it on its own, a surface with
 no approver refuses it, and its waiting card carries the person-only mark, so a
 Trust or YOLO grant's sweep of waiting cards leaves it open. A plan handoff is
-the exception there: a live YOLO, a Trust grant and their sweeps answer it
-(:func:`held_past_trust`), while a hook rule, a grant or a default approval
-leaves it to a person and a surface with no approver refuses it. A path that reads
+the exception there: a live YOLO, the owner's own Trust and their sweeps answer it
+(:func:`held_past_trust`), while a hook rule, a grant, a Trust someone else set,
+the CLI's ``--approval yolo`` flag (:func:`yolo_answers_plan`) or a default
+approval leaves it to a person and a surface with no approver refuses it. A path that reads
 the organisation's ``ask`` through ``web_ask_rule`` itself asks only
 :func:`plan_handoff` here, so the AWS source does not reach it.
 
@@ -83,13 +84,24 @@ async def held_phrases(event: Any, *, soft_confirm: bool = False) -> list[str]:
 
 
 def held_past_trust(phrases: list[str]) -> list[str]:
-    """The *phrases* (:func:`held_phrases`) a live YOLO or Trust still leaves to a person.
+    """The *phrases* (:func:`held_phrases`) a live YOLO or the owner's Trust leaves to a person.
 
-    Every phrase but a plan handoff's: under YOLO or Trust a plan goes ahead like
-    any other request, as on the dashboard chat path. A hook rule, a grant or a
-    default approval still leaves a plan to a person.
+    Every phrase but a plan approval's: under such a YOLO or Trust a plan goes ahead
+    like any other request, as on the dashboard chat path. A hook rule, a grant, a
+    Trust someone else set or a default approval still leaves a plan to a person.
     """
     return [phrase for phrase in phrases if phrase != PLAN_HELD_PHRASE]
+
+
+def yolo_answers_plan(override: Any) -> bool:
+    """Whether the YOLO in play may answer a plan approval alone (:func:`held_past_trust`).
+
+    *override* is ``safety_override()``. Every grant may but ``gateway --approval
+    yolo``'s (``is_cli_launch``), which is no live YOLO: under that launch a
+    channel's ``auto`` mode and a YOLO predicate are the flag's, so a plan waits for
+    a person there.
+    """
+    return getattr(override, "is_cli_launch", False) is not True
 
 
 def card_notice(term: str) -> str:

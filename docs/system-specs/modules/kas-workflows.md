@@ -65,7 +65,7 @@ nobody claimed.
 | `src/kiro_crew/agent_sdk/kas_workflows_driver.py` | The ACP pieces the package needs, behind the agent SDK boundary (`scripts/check_agent_sdk_boundary.py`): the query process, reject option, permission event, the question's no-answer reply, and re-exports of the ACP names the step transcripts and the turn-end check read (`turn_boundary`, `KIND_TURN_END`, `kiro_meta` and seven `UPDATE_*` kinds). |
 | `src/kiro_crew/acp/workflow_sink.py` | The seam a runtime hands the frames its session demux cannot place through. |
 | `src/kiro_crew/messaging/workflow_markers.py` | The human line a linked channel thread shows for a workflow marker row or event row. |
-| `src/kiro_crew/person_ask.py` | The calls only a person may approve; a plan handoff is one of its four sources (`PLAN_TERM`, `plan_handoff`), for every approval path outside this package, and the one a live YOLO or Trust answers (`held_past_trust`). |
+| `src/kiro_crew/person_ask.py` | The calls only a person may approve; a plan handoff is one of its four sources (`PLAN_TERM`, `plan_handoff`), for every approval path outside this package, and the one a live YOLO or the owner's Trust answers (`held_past_trust`, `yolo_answers_plan`). |
 
 ## Wire and mirror
 
@@ -1031,16 +1031,24 @@ those calls from four sources asked together: an organisation's `ask` on a web c
 (`aws_vend.hold`), a cloud command that cannot be undone (`security.soft_confirm`)
 and a plan handoff (`person_ask.PLAN_TERM`, `person_ask.PLAN_HELD_PHRASE`). The
 approval paths that ask `person_ask.needs_person` or `person_ask.held_phrases` hold
-a plan the way they hold the others, with one exception: a live YOLO or a Trust
-grant answers a plan handoff like any other request, as on the chat path
+a plan the way they hold the others, with one exception: a live YOLO or the owner's
+own Trust answers a plan approval like any other request, as on the chat path
 (`person_ask.held_past_trust`). So no hook auto-approve rule, spawn rule, source's
-auto-approve, tool-permission grant or default approval answers it; a live YOLO, a
-channel's or session's Trust, a channel's `auto` or `trust` mode and a Trust or
-YOLO switch's sweep of waiting requests do; where the path asks an approver, it
-asks inside `mate_held_rules.held_call`; and where nobody can be asked it is
-refused, with the audit code `kas_plan_handoff`. The CLI's `--approval yolo` flag
-and an app turn's `auto` on the Slack gateway's background approver leave it to a
-person. These paths are the channel ladder (`channel.py`), the messaging driver,
+auto-approve, tool-permission grant, shared user's or sender's grant, default
+approval or Trust someone else set answers it; a live YOLO, the owner's Trust of a
+session or parent chat, a channel's `auto` or `trust` mode, and a YOLO switch's or
+the owner's Trust switch's sweep of waiting requests do; where the path asks an
+approver, it asks inside `mate_held_rules.held_call`; and where nobody can be asked
+it is refused, with the audit code `kas_plan_handoff`. The CLI's `--approval yolo`
+flag is no live YOLO (`person_ask.yolo_answers_plan`): while its grant is in force
+the Slack gateway's background approver, a channel's `auto` mode and a channel's
+session predicate (Trust or YOLO, which cannot tell the flag's grant apart) leave a
+plan to a person, and so does an app turn's `auto`. An
+agent channel's Trust (`channel.trusted`, which a Shared Crew teammate's press sets
+too), the native Slack ladder's shared-user grant (`slack/thread_trust.py`), a
+parent chat's Trust that an app, a cron, a teammate, inheritance or a restart
+restore set (`_trust_owner_set` false), and a teammate's all-slots Trust leave it to
+a person too. These paths are the channel ladder (`channel.py`), the messaging driver,
 the Slack gateway's background approver and heartbeat, the native Slack ladder, the
 headless ladder (`llm_helpers_parts/tool_approval.py`), the tool-permission grants
 (`tool_permission.py`) and an installed App's unattended rung

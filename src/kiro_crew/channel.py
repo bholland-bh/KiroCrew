@@ -381,6 +381,10 @@ class ChannelAgent:
     # (``person_ask``): a trust or YOLO sweep of pending approvals leaves it for
     # the person. Set and cleared with ``_approval_future``.
     _pending_approval_person_only: bool = field(default=False, repr=False)
+    # The approval awaiting a decision is a Kiro Workflows plan approval: only a YOLO
+    # sweep or the owner's own Trust sweep answers it. Set and cleared with
+    # ``_approval_future``.
+    _pending_approval_plan: bool = field(default=False, repr=False)
     # The provider's text when the last lost-session verdict was a credential
     # failure ("" otherwise), so the recovery notices can name the real cause.
     _credential_error: str = field(default="", repr=False)
@@ -1516,10 +1520,12 @@ async def _stream_task(
                 # (``mate_held_rules``), or a call only a person may approve
                 # (``person_ask``): neither YOLO, channel trust nor a trusted
                 # command answers a call it covers; it reaches the card. A plan
-                # handoff alone is the exception for YOLO and channel trust, and
-                # for their sweep of the waiting card (``held_past_trust``).
+                # approval alone is the exception for YOLO, and for a YOLO or the
+                # owner's Trust sweeping the waiting request (``held_past_trust``);
+                # channel trust is not, since a teammate's press sets it too.
                 _person_phrases = await person_ask.held_phrases(event, soft_confirm=not _yolo)
                 _person_held = bool(person_ask.held_past_trust(_person_phrases))
+                _plan_held = bool(_person_phrases) and not _person_held
                 _bot_held = bool(
                     await asyncio.to_thread(
                         mate_held_rules.held_for,
@@ -1530,7 +1536,8 @@ async def _stream_task(
                 )
                 _held = _bot_held or bool(_person_phrases)
                 if not (_bot_held or _person_held) and (
-                    _yolo or (channel.trusted and session_mode_permitted("trust"))
+                    _yolo
+                    or (not _plan_held and channel.trusted and session_mode_permitted("trust"))
                 ):
                     approval_outcome = (
                         "auto_approved_yolo" if _yolo else "auto_approved_channel_trust"
@@ -1777,6 +1784,7 @@ async def _stream_task(
                 agent._pending_approval_command = _cmd if _command_grantable else ""
                 agent._approval_future = approval_future
                 agent._pending_approval_person_only = _person_held
+                agent._pending_approval_plan = _plan_held
                 # The card's structured facts, beside the prose. The
                 # server is the only side that can refuse a per-command tier
                 # (``handlers_channel.approve``), so it states here which
@@ -1828,6 +1836,7 @@ async def _stream_task(
                         agent._approval_future = None
                         agent._pending_approval_command = ""
                         agent._pending_approval_person_only = False
+                        agent._pending_approval_plan = False
 
                 if decision not in ("approved", "rejected", "trust"):
                     decision = "rejected"

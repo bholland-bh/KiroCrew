@@ -802,6 +802,9 @@ async def apply_approval_mode(
                     # A call only a person may approve (``person_ask``): a trust
                     # grant is not a person's answer to it.
                     continue
+                if _record.get("plan_approval") and not (mode == "yolo" or owner_set):
+                    # A plan approval: only a YOLO or the owner's own Trust answers it.
+                    continue
                 if not fut.done():
                     state.resolve_approval(aid, True)
                     try:
@@ -822,6 +825,11 @@ async def apply_approval_mode(
                         if getattr(agent, "_pending_approval_person_only", False):
                             # A call only a person may approve (``person_ask``):
                             # not a trust grant's to answer.
+                            continue
+                        if getattr(agent, "_pending_approval_plan", False) and not (
+                            mode == "yolo" or owner_set
+                        ):
+                            # A plan approval: only a YOLO or the owner's own Trust.
                             continue
                         if fut and not fut.done():
                             fut.set_result("approved")

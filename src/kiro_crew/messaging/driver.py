@@ -548,14 +548,19 @@ def _held_for_person(approval_mode: str, held: list[str] | None) -> bool:
     """Whether *held* leaves a call to a person under the driver's *approval_mode*.
 
     ``auto`` and a permitted ``trust`` answer a plan approval held for nothing else
-    (``person_ask.held_past_trust``), as Trust and YOLO do on the dashboard.
+    (``person_ask.held_past_trust``), as Trust and YOLO do on the dashboard, except
+    under ``gateway --approval yolo``, which sets every channel's mode to ``auto``
+    (``person_ask.yolo_answers_plan``).
     """
     from kiro_crew.approval_mode_policy import session_mode_permitted
-    from kiro_crew.person_ask import held_past_trust
+    from kiro_crew.person_ask import held_past_trust, yolo_answers_plan
+    from kiro_crew.safety_override import safety_override
 
     if not held:
         return False
     if held_past_trust(held) or approval_mode not in (APPROVAL_AUTO, APPROVAL_TRUST):
+        return True
+    if not yolo_answers_plan(safety_override()):
         return True
     return approval_mode == APPROVAL_TRUST and not session_mode_permitted("trust")
 
@@ -1439,7 +1444,13 @@ class TurnDriver:
                     await self.provider.reject_tool(event.request_id, **reject_kwargs)
                     continue
                 from kiro_crew.mate_held_rules import held_for
-                from kiro_crew.person_ask import held_past_trust, held_phrases, soft_card_line
+                from kiro_crew.person_ask import (
+                    held_past_trust,
+                    held_phrases,
+                    soft_card_line,
+                    yolo_answers_plan,
+                )
+                from kiro_crew.safety_override import safety_override
 
                 # A held Bot limit (``mate_held_rules``), or a call only a person
                 # may approve (``person_ask``): only a person
@@ -1528,7 +1539,9 @@ class TurnDriver:
                 # no buttons, no decider wait.
                 #  - hook: auto_approve_subagent_spawn -> spawn_run
                 #  - per-session Trust / global YOLO (injected predicate)
-                #  A plan handoff alone passes the session's Trust or YOLO only.
+                #  A plan approval alone passes the session's Trust or YOLO only, and
+                #  not while the predicate may be reading ``gateway --approval
+                #  yolo``'s grant (``yolo_answers_plan``).
                 _auto_reason = ""
                 if held_past_trust(_held):
                     pass
@@ -1538,7 +1551,11 @@ class TurnDriver:
                     and self.auto_approve_tool(event)
                 ):
                     _auto_reason = "hook_auto_approve"
-                elif self.auto_approve_session is not None and self.auto_approve_session():
+                elif (
+                    self.auto_approve_session is not None
+                    and (not _held or yolo_answers_plan(safety_override()))
+                    and self.auto_approve_session()
+                ):
                     _auto_reason = "session_trust"
                 elif (
                     not _held

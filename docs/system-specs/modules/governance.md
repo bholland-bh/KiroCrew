@@ -693,7 +693,8 @@ in an oss build). One fetch is the Kiro control plane's
   power or context tool) that carries it reaches the card the same way; the
   `unattended_web_tools` record covers the two web terms only. The approval paths
   read it through `kiro_crew.person_ask`, which also holds a Kiro Agent workflow plan
-  handoff for a person, in every build, past every rule but a live YOLO or Trust
+  approval for a person, in every build, past every rule but a live YOLO (not the
+  CLI's `--approval yolo`) or the owner's own Trust
   (`person_ask.held_past_trust`), with three exceptions: the dashboard chat turn
   asks for a plan like any other request, a workflow step's gate holds it in the
   router, and the webhook turn, the eval runner and task decomposition read
