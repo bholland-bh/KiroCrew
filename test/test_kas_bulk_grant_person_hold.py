@@ -1,11 +1,11 @@
-"""The owner's all-slots ``trust`` or a ``yolo`` grant answers a waiting KAS plan approval.
+"""An all-slots ``trust`` or a ``yolo`` grant answers a waiting KAS plan approval.
 
 ``api_chat_mode`` sweeps every pending background approval
 (``state._approval_futures``) and every channel card (``agent._approval_future``)
 when the grant is not scoped to one slot. A KAS plan handoff that waits for the
 person (a rule such as a source's auto-approve did not answer it) is answered by
-that sweep like any other request (``person_ask.held_past_trust``) when the owner
-turns on Trust or YOLO; a Shared Crew teammate's Trust leaves it waiting. Each test
+that sweep like any other request (``person_ask.held_past_trust``), whoever turns
+on Trust, a Shared Crew teammate included, or YOLO. Each test
 parks the plan beside another request, an ordinary one or one only a person may
 approve for another reason, makes the grant through the real route, and checks
 both.
@@ -137,7 +137,7 @@ def _as_teammate(monkeypatch) -> None:
 
 
 @pytest.mark.asyncio
-async def test_a_teammates_all_slots_trust_leaves_a_waiting_background_plan_approval(
+async def test_a_teammates_all_slots_trust_answers_a_waiting_background_plan_approval(
     state, monkeypatch
 ) -> None:
     # Given: a cron's plan approval waiting beside an ordinary background request
@@ -155,9 +155,9 @@ async def test_a_teammates_all_slots_trust_leaves_a_waiting_background_plan_appr
         async with _mode_client(state) as client:
             resp = await client.post("/api/chat/mode", json={"mode": "trust"})
             assert resp.status == 200
-        # Then: the ordinary request goes ahead, and the plan still waits for the owner
+        # Then: the ordinary request and the plan both go ahead
         assert await await_until(plain, what="the ordinary request") is True
-        assert not plan.done(), "a teammate's Trust answered a plan approval"
+        assert await await_until(plan, what="the plan approval") is True
     finally:
         for aid in [a for a in state._approval_futures if a.startswith("rq-plan")]:
             state.resolve_approval(aid, False)
@@ -240,7 +240,7 @@ async def test_a_bulk_grant_answers_a_waiting_channel_plan_handoff(
 
 
 @pytest.mark.asyncio
-async def test_a_teammates_all_slots_trust_leaves_a_waiting_channel_plan_approval(
+async def test_a_teammates_all_slots_trust_answers_a_waiting_channel_plan_approval(
     state, monkeypatch, _floor_monkeypatch
 ) -> None:
     from kiro_crew.channel import _stream_task
@@ -268,12 +268,11 @@ async def test_a_teammates_all_slots_trust_leaves_a_waiting_channel_plan_approva
         async with _mode_client(state) as client:
             resp = await client.post("/api/chat/mode", json={"mode": "trust"})
             assert resp.status == 200
-        # Then: the ordinary request goes ahead, and the plan's request still waits
+        # Then: both go ahead
         await await_until(plain_turn, what="the ordinary turn")
+        await await_until(plan_turn, what="the plan turn")
         plain_client.approve_tool.assert_awaited_once_with("rq-plain")
-        waiting = planner._approval_future
-        assert waiting is not None and not waiting.done(), "a teammate's Trust answered a plan"
-        plan_client.approve_tool.assert_not_awaited()
+        plan_client.approve_tool.assert_awaited_once_with("rq-plan")
     finally:
         if planner._approval_future is not None and not planner._approval_future.done():
             planner._approval_future.set_result("rejected")

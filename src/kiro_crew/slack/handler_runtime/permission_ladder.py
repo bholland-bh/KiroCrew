@@ -384,8 +384,6 @@ async def _answer_permission_request(
     # Session Trust is the owner's grant: a shared user's turn still asks, unless
     # that sender holds a grant of their own on this session and the call is the
     # turn's own, not a helper agent's.
-    # A shared user's own grant is a grant, not the owner's Trust: it leaves a plan
-    # approval to the prompt.
     _yolo_now = is_yolo_mode()
     if is_shared_listed(turn.user_id):
         from kiro_crew.slack import thread_trust
@@ -393,11 +391,9 @@ async def _answer_permission_request(
         _session_trusted = thread_trust.holds_grant(
             session_key, turn.user_id
         ) and thread_trust.sender_trusted(turn.sessions, session_key, turn.user_id, event)
-        _session_held = _held
     else:
         _session_trusted = is_session_trusted(session_key)
-        _session_held = _trust_held
-    if (_yolo_now and not _trust_held) or (_session_trusted and not _session_held):
+    if not _trust_held and (_yolo_now or _session_trusted):
         approval_sent = await client.approve_tool(event.request_id)
         if approval_sent is False:
             _outcome, _meta = _batch_refusal_outcome(client, event.request_id)

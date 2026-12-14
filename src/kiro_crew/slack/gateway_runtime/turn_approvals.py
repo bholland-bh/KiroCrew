@@ -238,24 +238,21 @@ def _interactive_approval(
             await _soft_confirm.audit_unattended(
                 event, session_key=parent_session_key, agent=source, surface=source or "background"
             )
-        # A plan approval alone is held from every shortcut but a live YOLO (not
-        # ``gateway --approval yolo``'s) and the parent chat's Trust the owner set,
-        # and its waiting request carries the plan mark, so a YOLO or the owner's Trust
-        # switch answers it (``person_ask.held_past_trust``).
+        # A plan handoff alone is held from every rule (a source's auto-approve,
+        # ``reads``) and answered by every approval mode (an app turn's ``auto``,
+        # ``--approval yolo``, the YOLO override, the parent chat's Trust), and its
+        # waiting card is not person-only, so a Trust or YOLO switch answers it
+        # (``person_ask.held_past_trust``).
         _plan_only = _person_term == person_ask.PLAN_TERM and not _held_call
         # Passed only when set, so every other request is made exactly as before.
         _person_only: dict[str, Any] = (
-            {"plan_approval": True}
-            if _person_term == person_ask.PLAN_TERM
-            else (
-                {
-                    "person_only": True,
-                    **person_ask.aws_card_mark(_person_term),
-                    **await person_ask.soft_card_mark(_person_term, event),
-                }
-                if _person_term
-                else {}
-            )
+            {
+                "person_only": True,
+                **person_ask.aws_card_mark(_person_term),
+                **await person_ask.soft_card_mark(_person_term, event),
+            }
+            if _person_term and _person_term != person_ask.PLAN_TERM
+            else {}
         )
         _held_call = _held_call or bool(_person_term)
         _trust_grant_eligible = _child_grant_eligible and (_plan_only or not _held_call)
@@ -340,10 +337,10 @@ def _interactive_approval(
             return _by_host(True)
 
         # A source that follows the gateway's ``auto`` approval mode (an app
-        # turn on its own agent), as a channel turn does. A held call (it set
-        # ``_child_grant_eligible`` False above) or a low-fidelity child request
-        # falls through to the prompt below.
-        if _child_grant_eligible and _mode_auto_permitted():
+        # turn on its own agent), as a channel turn does. A held call other than a
+        # plan handoff alone, or a low-fidelity child request, falls through to the
+        # prompt below.
+        if _trust_grant_eligible and _mode_auto_permitted():
             try:
                 sel().log_api_access(
                     caller="config:approval_mode=auto",
@@ -361,7 +358,11 @@ def _interactive_approval(
         # 'yolo' is an UNCONDITIONAL grant (consumes no event data) so a
         # verified-identity child qualifies; 'reads' classifies the
         # agent-authored TITLE, so it requires the composite fidelity.
-        if self._approval_mode in ("yolo", "reads") and _child_grant_eligible:
+        # 'yolo' answers a plan handoff alone; 'reads' does not
+        # (``_child_grant_eligible`` is False for any held call).
+        if (self._approval_mode == "yolo" and _trust_grant_eligible) or (
+            self._approval_mode == "reads" and _child_grant_eligible
+        ):
             # A shell command is a 'reads' grant only when the read-only
             # classifier accepts its own text and it runs no git, whatever its
             # title says: the title is agent-authored, and git reads
@@ -427,11 +428,7 @@ def _interactive_approval(
                 return _by_host(True)
 
         # Check both YOLO sources: Slack handler (!yolo on) and dashboard UI
-        if (
-            safety_override().is_active()
-            and _trust_grant_eligible
-            and (not _plan_only or person_ask.yolo_answers_plan(safety_override()))
-        ):
+        if safety_override().is_active() and _trust_grant_eligible:
             return _by_host(True)
 
         if self.dashboard_state:
@@ -464,19 +461,10 @@ def _interactive_approval(
                 # re-checked here per request and never renewed from here.
                 _ps_trusted = bool(_ps) and _slot_is_trusted(_ps)
                 _ps_via_scope = _ps_trusted and _auto_approve_reason(_ps, False) == "trust_scope"
-                # A plan approval alone passes only the Trust the owner set from their
-                # own dashboard, as ``grant_answers.grant_answering`` reads it.
-                _ps_answers = _trust_grant_eligible and (
-                    not _plan_only
-                    or (
-                        getattr(_ps, "_trust", False) is True
-                        and getattr(_ps, "_trust_owner_set", False) is True
-                    )
-                )
                 # A Crew Mode card trust ("Trust this worker") is a slot trust
                 # here like any other (``_slot_is_trusted``): it covers the
                 # worker's spawn_run and its subagents' tools.
-                if _ps_trusted and _held_call and not _ps_answers:
+                if _ps_trusted and _held_call and not _trust_grant_eligible:
                     # Slot IS trusted; a limit the Bot's move could not apply
                     # is what blocks the auto-approve, so the audit names it.
                     _sel_log(
@@ -485,7 +473,7 @@ def _interactive_approval(
                         outcome="not_auto_approved",
                         resources=_safe_title,
                     )
-                elif _ps_trusted and not _ps_answers:
+                elif _ps_trusted and not _trust_grant_eligible:
                     # Slot IS trusted; the fidelity gate is what blocks
                     # the auto-approve. A distinct audit reason — an
                     # auditor reading "not_trusted" for a trusted slot
