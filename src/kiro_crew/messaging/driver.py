@@ -544,6 +544,22 @@ def _card_title(event: Any, kind: str, tool_name: str, mcp_server: str) -> tuple
     return _redact(derived.title or event.title), raw
 
 
+def _held_for_person(approval_mode: str, held: list[str] | None) -> bool:
+    """Whether *held* leaves a call to a person under the driver's *approval_mode*.
+
+    ``auto`` and a permitted ``trust`` answer a plan approval held for nothing else
+    (``person_ask.held_past_trust``), as Trust and YOLO do on the dashboard.
+    """
+    from kiro_crew.approval_mode_policy import session_mode_permitted
+    from kiro_crew.person_ask import held_past_trust
+
+    if not held:
+        return False
+    if held_past_trust(held) or approval_mode not in (APPROVAL_AUTO, APPROVAL_TRUST):
+        return True
+    return approval_mode == APPROVAL_TRUST and not session_mode_permitted("trust")
+
+
 class TurnDriver:
     """Channel-neutral turn loop: provider events -> abstract output events.
 
@@ -1553,7 +1569,8 @@ class TurnDriver:
                 # The prompt is answerable from its dispatch: its wait starts here.
                 _asked = trace_steps.asked_now()
                 if (
-                    self.approval_mode == APPROVAL_INTERACTIVE or self._held_for_person(_held)
+                    self.approval_mode == APPROVAL_INTERACTIVE
+                    or _held_for_person(self.approval_mode, _held)
                 ) and self.decider is not None:
                     # The prompt names the tool from the PERMISSION event's own
                     # title, and its purpose from the tool_call that shares the
@@ -1883,21 +1900,6 @@ class TurnDriver:
         except Exception:
             logger.debug("host-deny steer notice failed; rejecting anyway", exc_info=True)
 
-    def _held_for_person(self, held: list[str] | None) -> bool:
-        """Whether *held* leaves the call to a person under this driver's mode.
-
-        ``auto`` and a permitted ``trust`` answer a plan handoff alone
-        (``person_ask.held_past_trust``), as Trust and YOLO do on the dashboard.
-        """
-        from kiro_crew.approval_mode_policy import session_mode_permitted
-        from kiro_crew.person_ask import held_past_trust
-
-        if not held:
-            return False
-        if held_past_trust(held) or self.approval_mode not in (APPROVAL_AUTO, APPROVAL_TRUST):
-            return True
-        return self.approval_mode == APPROVAL_TRUST and not session_mode_permitted("trust")
-
     async def _approve(
         self,
         event: Any,
@@ -1913,7 +1915,7 @@ class TurnDriver:
         """
         from kiro_crew.approval_mode_policy import session_mode_permitted
 
-        if self._held_for_person(held):
+        if _held_for_person(self.approval_mode, held):
             # Only a decider reaches a person, and under ``auto`` or ``trust`` most
             # channels build none (messaging.md, "A held request skips the ladder"),
             # so a held call is refused there, never approved.
