@@ -260,6 +260,12 @@ ROUTES: Final[dict[tuple[str, str], RouteAccess]] = {
     # Dashboard caller reads a bounded overlap report across pending and live skills;
     # nothing is staged, approved or dismissed (handlers/skills_audit.py).
     ("GET", "/api/skills/-/audit"): RouteAccess("skills.audit.read", UNSTABLE),
+    # Gateway auth middleware; lists the shipped skills the user deleted, writes nothing
+    # (handlers/prompts_skill_edits.py api_skills_uninstalled).
+    ("GET", "/api/skills/-/uninstalled"): RouteAccess("skills.uninstalled.read", UNSTABLE),
+    # Owner gate (_deny_non_owner_skill_operation), under the skill write lock; reinstalls
+    # one deleted shipped skill, audited as skill_restore_builtin.
+    ("POST", "/api/skills/-/restore-builtin"): RouteAccess("skills.restore_builtin", UNSTABLE),
     # Owner dashboard only (handlers/tailnet_mobile.py _guard); removes only the listed
     # phone-access keys from config.local.json.
     ("POST", "/api/tailnet/mobile/clear-overrides"): RouteAccess(
@@ -527,6 +533,10 @@ ROUTES: Final[dict[tuple[str, str], RouteAccess]] = {
     ("GET", "/v1/crew/bots/{bot_id}/reports"): RouteAccess(
         "crew_api.bots.reports.resolve", PREVIEW
     ),
+    # Wake one of those Bots with a ref alone (crew_api_bot_wake): a verified app
+    # credential that holds bots:wake wakes a Bot in its grant's range, the machine
+    # owner any Bot. Starts a turn. Contract test: test_crew_api_bot_wake.py.
+    ("POST", "/v1/crew/bots/{bot_id}/wake"): RouteAccess("crew_api.bots.wake", PREVIEW),
     # Owner dashboard only (handlers/project_mcp_approve.py); the mcp.project_server
     # card's Apply. Records the approval and restarts open chats.
     ("POST", "/api/mcp/project-servers/approve"): RouteAccess(
@@ -576,6 +586,9 @@ ROUTES: Final[dict[tuple[str, str], RouteAccess]] = {
     # teammate, never another dashboard session).
     ("GET", "/api/notifications/dnd"): RouteAccess("notifications.dnd.read", UNSTABLE),
     ("PUT", "/api/notifications/dnd"): RouteAccess("notifications.dnd.change", UNSTABLE),
+    # Gateway auth middleware; an app token is answered 404 and SEL-audited, as the
+    # usage series read (handlers/usage_wrapped.py). Reads the usage shards only.
+    ("GET", "/api/usage/wrapped"): RouteAccess("usage.wrapped.read", UNSTABLE),
 }
 
 
