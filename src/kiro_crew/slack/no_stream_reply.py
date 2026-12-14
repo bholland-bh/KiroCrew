@@ -27,6 +27,7 @@ holds a table, since mrkdwn has none. The native turn's ``chat.update`` edits
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import Callable
 
@@ -36,6 +37,10 @@ from kiro_crew.slack.client import SlackClientOps
 from kiro_crew.slack.format import SLACK_MSG_LIMIT, markdown_table_parts, render_for_slack
 
 logger = logging.getLogger(__name__)
+
+#: Posted in the place of a reply part Slack never took (Telegram's
+#: ``_LOST_PART_NOTICE``), so a reply with a hole does not read as complete.
+LOST_PART_NOTICE = "Part of this reply may not have been delivered."
 
 
 def markdown_blocks(text: str) -> list[dict]:
@@ -69,6 +74,49 @@ async def seal_placeholder(
             raise
         logger.warning("Slack refused the reply edit; posting the reply instead", exc_info=True)
         await post_markdown(slack, channel, text, thread_ts)
+
+
+async def post_continuation(
+    slack: SlackClientOps, channel: str, part: str, thread_ts: str | None, *, index: int
+) -> bool:
+    """Post overflow part *index* of a reply; True when it landed.
+
+    Parts go out back to back, faster than Slack's per-channel
+    ``chat.postMessage`` limit, so a long reply can be refused with a 429 in
+    the middle. A 429 posted nothing, so the part waits Slack's ``Retry-After``
+    (1 s when absent, capped at ``_MAX_RETRY_AFTER_SECS``) and is posted once
+    more. Any other failure is not retried: after a transport error or a 5xx
+    the part may have landed. A part that still fails is logged at WARNING and
+    leaves :data:`LOST_PART_NOTICE` in its place, so the later parts do not
+    read as a complete reply. Never raises, except on cancellation.
+    """
+    from kiro_crew.dashboard.handlers.messaging import _slack_rate_limited
+    from kiro_crew.slack.retry import _MAX_RETRY_AFTER_SECS, _retry_after_secs
+
+    try:
+        await post_markdown(slack, channel, part, thread_ts)
+        return True
+    except Exception as exc:
+        failure: BaseException = exc
+    if _slack_rate_limited(failure):
+        wait = _retry_after_secs(failure)
+        await asyncio.sleep(min(1.0 if wait is None else wait, _MAX_RETRY_AFTER_SECS))
+        try:
+            await post_markdown(slack, channel, part, thread_ts)
+            return True
+        except Exception as exc:
+            failure = exc
+    logger.warning(
+        "slack: continuation part %d of the reply in %s was not delivered (%s)",
+        index,
+        channel,
+        type(failure).__name__,
+    )
+    try:
+        await post_markdown(slack, channel, LOST_PART_NOTICE, thread_ts)
+    except Exception:
+        logger.debug("slack: the lost-part notice failed", exc_info=True)
+    return False
 
 
 async def edit_into_markdown(
