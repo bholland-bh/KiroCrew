@@ -270,9 +270,6 @@ _SETTING_ORDER: dict[str, tuple[Any, ...]] = {
     "session.max_per_creator": tuple(range(MAX_PER_CREATOR_MIN, MAX_PER_CREATOR_MAX + 1)),
     # On, a new KAS session reuses a stored remote MCP sign-in without asking.
     "agent.kas_persist_mcp_sign_in": (False, True),
-    # On, a Kiro Agent chat's model can start multi-step Kiro Workflows runs
-    # (kiro_crew.kas_workflows), so turning it on reads as a widen.
-    "agent.kas_workflows": (False, True),
 }
 
 #: Card-editable config paths (``_EDITABLE_CONFIG``) that no value can widen
@@ -602,8 +599,7 @@ KINDS: dict[str, KindDef] = {
         KindDef(
             KIND_CREWMATE_UPDATE,
             "Change one Bot's description, display name, model, effort or the "
-            "approval mode of its own chat (normal, trust_reads, trust), or let it "
-            "request tools for its worker itself (dynamic_capabilities).",
+            "approval mode of its own chat (normal, trust_reads, trust).",
             _obj(
                 {
                     "name": _STR,
@@ -614,7 +610,6 @@ KINDS: dict[str, KindDef] = {
                             "model": _STR,
                             "reasoning_effort": _STR,
                             "approval_mode": _STR,
-                            "dynamic_capabilities": _BOOL,
                         },
                         [],
                     ),
@@ -1566,17 +1561,11 @@ def validate_params(kind: str, params: Any) -> dict[str, Any]:
                 "model",
                 "reasoning_effort",
                 "approval_mode",
-                "dynamic_capabilities",
             },
             "fields",
         )
         f = {}
         for key in fields:
-            if key == "dynamic_capabilities":
-                # The crewmate's own Dynamic capabilities preview
-                # (``kiro_crew.crewmate_dynamic_capabilities``), a flag.
-                f[key] = _clean_bool(fields, key)
-                continue
             f[key] = _clean_str(
                 fields, key, max_len=_TEXT_MAX if key == "description" else 64, allow_empty=True
             )

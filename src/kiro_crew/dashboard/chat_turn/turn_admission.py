@@ -23,6 +23,7 @@ from kiro_crew.dashboard.effort_overlay_mark import (
     effort_overlay_clear_kwargs,
     settle_effort_overlay_clear,
 )
+from kiro_crew.dashboard.harness_project_config_notice import surface_harness_project_config
 from kiro_crew.dashboard.project_mcp_cards import (
     offer_cards_for_refused_start,
     offer_project_mcp_cards,
@@ -120,7 +121,10 @@ if TYPE_CHECKING:
         _begin_local_turn_marker,
         _local_turn_generation_for,
     )
-    from kiro_crew.dashboard.chat_turn.turn_reply_seams import _steer_segment_cut
+    from kiro_crew.dashboard.chat_turn.turn_reply_seams import (
+        _notice_segment_cut,
+        _steer_segment_cut,
+    )
     from kiro_crew.dashboard.chat_turn.turn_spec_hooks import (
         _fallback_turn_project,
         _notice_seed_declined,
@@ -1431,6 +1435,7 @@ async def _turn_admit(turn: _ChatTurn) -> _Flow | None:
         await deliver_kas_telemetry_note(state, client)
         await _notice_seed_declined(state, slot, client)
         await _notice_unresolved_control_plane(state, slot, client)
+        await surface_harness_project_config(state, slot, client)
         _notice_crew_left_out_mcp(state, slot, client)
         await _notice_unread_prompt_file(state, slot, client, turn)
         await offer_project_mcp_cards(
@@ -1559,6 +1564,8 @@ async def _turn_admit(turn: _ChatTurn) -> _Flow | None:
     # segment at the steer boundary (see _steer_segment_cut). Same
     # lifecycle as _acp_client.
     slot._steer_segment_cut = functools.partial(_steer_segment_cut, turn)
+    # The cut a session notice makes while the reply goes on (_notice_segment_cut).
+    slot._notice_segment_cut = functools.partial(_notice_segment_cut, turn)
     withheld_pin = await _settle_session_model(
         slot,
         client,
@@ -1623,6 +1630,8 @@ async def _turn_admit(turn: _ChatTurn) -> _Flow | None:
         # After the take, because the walk starts from the log this one supersedes:
         # the predecessor named here is exactly the one this entry will cite.
         _creator_key = _crew_log_inherited_parent(slot, _crew_log_edge.sid)
+    from kiro_crew.kas_record_retirement import minted_session
+
     crew_log_emit.on_session_opened(
         _crew_log_sid,
         agent=slot.agent or "",
@@ -1662,6 +1671,7 @@ async def _turn_admit(turn: _ChatTurn) -> _Flow | None:
         # The key this turn acquired its session under (the slot's effective session
         # key), which a linked tab's ledger callers are keyed by; the slot carry joins it.
         session_key=session_key,
+        minted=minted_session(client, _crew_log_sid),
     )
     agent_label = kiro_agent or slot.agent or "default"
     # The label states what the session RUNS on, so a withheld pin reports the

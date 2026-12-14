@@ -681,7 +681,21 @@ class AcpSessionProvider(LLMProvider):
             await self.release_runtime_lease()
             killed = False
             try:
-                if self.memory_mode != "persistent":
+                if self.memory_mode != "persistent" and (
+                    await _handle_lifecycle.leave_record_to_sweep(
+                        self._runtime, getattr(self._handle, "session_id", None)
+                    )
+                ):
+                    # The record's delete is stored or already sent, so the runtime is
+                    # killed first rather than cutting a delete off mid-scan; the
+                    # destroy then sends nothing to the dead runtime.
+                    try:
+                        await self._runtime.kill(
+                            expected=True, reason="provider shutdown (non-persistent)"
+                        )
+                    finally:
+                        await self._handle.destroy()
+                elif self.memory_mode != "persistent":
                     try:
                         await self._handle.destroy()
                     finally:
@@ -1171,9 +1185,9 @@ class AcpSessionProvider(LLMProvider):
         )
         if not stalled and not getattr(handle, "prompt_or_tool_seen", True):
             tail = getattr(self._runtime, "redacted_stderr_tail", lambda: "")()
-            cause = registration_throttle_line(tail) if tail else None
-            if cause is not None:
-                return registration_rate_limited_error(str(exc), cause)
+            if tail and (cause := registration_throttle_line(tail)) is not None:
+                shown = getattr(self._runtime, "shown_stderr_line", lambda line: line)(cause)
+                return registration_rate_limited_error(str(exc), shown)
         return AcpProcessDied(str(exc), ambiguous_delivery=ambiguous)
 
     async def _guarded(self, awaitable: Any, *, own_write_only: bool = False) -> Any:

@@ -145,12 +145,11 @@ nobody watches.
   `@kirocrew-core/send_message` notifies the person. KAS names an MCP tool
   `mcp_<server>_<tool>` in front of the model, so the model sees the two as
   `mcp_kirocrew_core_send_message` and `send_message`.
-- A switched-off `session/new` carries no workflow key. A switched-off
-  `session/load` carries `enabled: false` only for a session Kiro Crew last started
-  or loaded with the surface on (`chat.was_workflow_session`), since KAS falls back
-  to the value it saved at creation when the load states none. That record is in
-  memory (1,024 session-id digests), so after a gateway restart a switched-off load
-  carries no key and KAS uses the value it saved when it created the session.
+- Every `session/new` and `session/load` of a dashboard chat on Kiro Agent states
+  the value, `enabled: true` or `enabled: false`. KAS saves it on the session record
+  and keeps it on a load that states none, so a load that said nothing would bring a
+  session started with workflows on back with them on, after a gateway restart too.
+  Kiro Crew keeps no record of its own. Other sessions carry no workflow key.
 - On every other harness the session request is the one it would be without
   workflows (harness-parity H13, [harness-parity.md](harness-parity.md)).
 
@@ -207,16 +206,23 @@ Every run has a visible parent, the chat it belongs to:
   the turn carries the slot's `_turn_run_from_channel` mark, so neither its own
   calls nor the steps of a run its model starts take the `gateway --approval yolo`
   grant. Only the grant's reach (`yolo_reaches`), the origin reader of a run the
-  turn's model starts and `grant_answers.grant_answering` read that mark: on that
+  turn's model starts, `grant_answers.grant_answering`, `yolo_would_answer` and
+  the YOLO sweep's override check (`slot_approval._sweep_pending_approvals`)
+  read that mark: on that
   turn neither a live YOLO nor the owner's "Trust all tools" answers a deny-rules
-  override or a confirm-only MCP ask, which wait for the owner's click. Nothing
+  override or a confirm-only MCP ask, which wait for the owner's click. Setting
+  the mark also sets the chat's `_others_wrote`, so its sub-agents get no YOLO
+  pass of a deny rule (`deny_override`). Nothing
   else about the turn changes (a quiet end, a directive's producer, the guide
   routes, the offer of the deny-rules override and approve-for-me's owner check
   read the channel marks of a channel message or steer only). The turn's start and end
   clear it. A chat whose turn runs when the run ends gets no observe turn: Kiro
   Agent folds the end into that turn, so the observe turn starter
   (`handlers/kas_workflows.observe_turn_starter`, `_mark_running_turn`) gives the
-  running turn the same mark before the token is dropped. A run a dashboard turn
+  running turn the same mark, and sets `_others_wrote`, before the token is
+  dropped. A chat that Pause all holds or a send has reserved, with no turn
+  running, gets `_others_wrote` too, since Kiro Agent's own turn reads the end
+  in its session. A run a dashboard turn
   or the launch route started leaves the turn as it was. A
   first claim of a session whose process
   drives a run under it (`KasWorkflowRouter.drives_a_run_under`) is not started
@@ -613,6 +619,18 @@ Such a chat's process does not expire on `session.timeout_secs`, and a pre-warm 
 turn has claimed is not removed by the pre-warm limit or eviction
 (`remove_if_unclaimed`) while it holds one; a run paused for any other reason, a
 finished one and one with no live process hold nothing.
+The idle chat sweep reads the same list (`slot_retention.kas_run_held`, in its
+selection and in its re-check before the close), so it never archives such a chat.
+The restart census counts each `running` run a live process here drives as one
+`workflow` holder, as it counts a running Crew engine run; a run paused on a person
+is not counted, since a restart stops no step of it and the boot pass reconnects it
+([slack-gateway.md](slack-gateway.md)).
+The census holds a restart a person starts in the app until they confirm, and
+`kirocrew restart --when-idle`; the overnight update restart waits for no work, a
+running run included (decision
+[2026-12-13](../../decisions/2026-12-13-the-overnight-restart-waits-for-nothing-and-resumes-every-chat.md)),
+so it cuts the running step and the boot pass reconnects the run once KAS reads it as
+abandoned, about two and a half minutes after the restart.
 
 - `reattach(slot, runtime, session_id)` loads each of the chat's undriven runs on the
   chat's live process. A run KAS reconciled to paused with
@@ -780,9 +798,9 @@ dashboard which engine serves workflows: `kas` only when the gate holds, else
   `schedule_reattach` while the switch is on. The switch is read again when the
   reconnect marker runs: one that waited in the queue while the switch went off, or
   the backend changed, spends its token, reattaches and resumes nothing, and shows the
-  routes' own refusal (`handlers.kas_workflows.switched_off_text`). In a chat's own turn the permission request of a Kiro Agent plan update (`update_workflow`) waits for the
-  person in every approval mode, for the person window rather than the approval
-  window, and a steer sent during an observe turn is queued as the chat's next turn.
+  routes' own refusal (`handlers.kas_workflows.switched_off_text`). In a chat's own turn a Kiro Agent plan update (`update_workflow`)
+  asks like any other request, so Trust and YOLO answer it; a step's own plan is held by the router (above).
+  A steer sent during an observe turn is queued as the chat's next turn.
 - `GET .../runs/{workflow_id}/steps/{node_id}/transcript` serves `step_transcript`
   ("Step transcript", above): the router's kept copy of the step's conversation,
   `?path=` naming one iteration of a loop's step. The route reads no file; a step
@@ -933,9 +951,11 @@ The other stand-downs before the claim are settled by the same rule:
    start stands down on them. A turn refuses there too, or sets up the member's
    context first.
 5. The host-memory allowance, the memory-pressure hold
-   (`_pressure_hold_blocks_prewarm`), the pre-warm registration and the resume
-   pre-warm's 600 s limit stay the background start's only. A turn meets none of them,
-   and the idle hold keeps the run's session.
+   (`_pressure_hold_blocks_prewarm`), the allowance after a start
+   (`_prewarm_start_allowance`), the hold on new pre-warms after a memory trim
+   (`PrewarmHold`, `dashboard/prewarm_pressure.py`), the pre-warm registration and
+   the resume pre-warm's 600 s limit stay the background start's only. A turn meets
+   none of them, and the idle hold keeps the run's session.
 6. Not a stand-down: a turn waits for the gateway's memory preparation before its
    claim, and neither the background start nor the route does.
 7. A Bot worker's project. The background start waits out a close of the worker and
