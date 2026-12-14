@@ -633,6 +633,7 @@ def _interactive_approval(
                             tool_purpose=event.tool_purpose,
                             slot=prompt_slot,
                             is_background=is_background,
+                            requester=requester,
                             **_person_only,
                         )
                     )
@@ -727,6 +728,7 @@ def _interactive_approval(
                 tool_purpose=event.tool_purpose,
                 slot=prompt_slot,
                 is_background=is_background,
+                requester=requester,
                 **_person_only,
                 on_host_decision=(
                     None
