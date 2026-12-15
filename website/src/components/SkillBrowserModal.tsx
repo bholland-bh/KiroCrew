@@ -10,6 +10,7 @@ import { useState, useCallback, useRef, useEffect, useMemo, useId } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Download, Check, ExternalLink, Loader2, RefreshCw, FileText, AlertTriangle, ArrowLeft } from 'lucide-react'
 import { api, ApiError } from '../api/client'
+import { apiErrorCode } from '../api/apiError'
 import Modal from './Modal'
 import ErrorNotice from './ErrorNotice'
 import { errMessage } from '../utils/thunkError'
@@ -19,7 +20,7 @@ import { safeHttpUrl } from '../lib/safeUrl'
 import { DiscoverySearchBar, DiscoveryStates, providerFailureLines } from './DiscoverySearchBar'
 import { SkillMetaStrip } from './SkillDirectoryBrowser'
 import { parseFrontmatter } from './SkillForm'
-import type { DiscoveredSkill } from '../types'
+import type { DiscoveredSkill, DiscoverSkillPreview } from '../types'
 
 import { i18nT } from '../i18n/t'
 import { fmtCompact } from '../i18n/format'
@@ -149,8 +150,11 @@ export default function SkillBrowserModal({ open, onClose }: Props) {
   }, [])
 
   const installMutation = useMutation({
-    mutationFn: ({ skill, overwrite }: { skill: DiscoveredSkill; overwrite?: boolean; reinstall?: boolean }) =>
-      api.installDiscoveredSkill(skill.provider, skill.id, { overwrite }),
+    mutationFn: ({ skill, overwrite }: { skill: DiscoveredSkill; overwrite?: boolean; reinstall?: boolean }) => {
+      // The preview this pane showed, so the install writes those files and no others.
+      const preview = queryClient.getQueryData<DiscoverSkillPreview>(['skill-preview', skill.provider, skill.id])
+      return api.installDiscoveredSkill(skill.provider, skill.id, { overwrite, bundleSha256: preview?.bundle_sha256 })
+    },
     onMutate: ({ skill }) => setPhase(skillKey(skill), { step: 'installing' }),
     onSuccess: (result, { skill, reinstall }) => {
       const key = skillKey(skill)
@@ -165,9 +169,13 @@ export default function SkillBrowserModal({ open, onClose }: Props) {
       // An installed skill is a new live skill for the overlap audit.
       queryClient.invalidateQueries({ queryKey: ['skills-audit'] })
     },
-    onError: (err, { skill }) => {
+    onError: async (err, { skill }) => {
       const key = skillKey(skill)
-      if (err instanceof ApiError && err.status === 409) {
+      if (apiErrorCode(err) === 'bundle_changed') {
+        // The skill changed since its preview: Install comes back once the new one is in.
+        await queryClient.refetchQueries({ queryKey: ['skill-preview', skill.provider, skill.id] })
+        setPhase(key, { step: 'error', message: err instanceof Error ? err.message : String(err) })
+      } else if (err instanceof ApiError && err.status === 409) {
         setPhase(key, { step: 'conflict', key })
       } else {
         setPhase(key, { step: 'error', message: err instanceof Error ? err.message : String(err) })

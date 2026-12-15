@@ -8,6 +8,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor, within, act } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { DiscoveredSkill, DiscoverInstallResult, DiscoverSkillPreview } from '../types'
+import { ApiError as RealApiError } from '../api/apiError'
 
 /* ── Mocks: must be registered before the component is imported ── */
 const { mockApi, MockApiError } = vi.hoisted(() => {
@@ -531,6 +532,31 @@ describe('SkillBrowserModal', () => {
     // detail pane's notice carries it once the row is selected.
     expect(row).toHaveAttribute('aria-selected', 'false')
     expect(within(row).queryByRole('button', { name: /ask the agent/i })).not.toBeInTheDocument()
+  })
+
+  it('installs the previewed bundle, and re-reads the preview when the skill changed since', async () => {
+    const digest = 'a'.repeat(64)
+    mockApi.discoverSkills.mockResolvedValue({ results: [aSkill()], providers: ['skillsh'] })
+    mockApi.previewDiscoveredSkill.mockResolvedValue({
+      name: 'widget-wrangler', description: 'Preview description', content: SKILL_MD, bundle_sha256: digest,
+    } satisfies DiscoverSkillPreview)
+    const message = 'This skill changed after its preview. Check the preview again, then install.'
+    mockApi.installDiscoveredSkill.mockRejectedValueOnce(
+      new RealApiError(409, message, JSON.stringify({ error: message, code: 'bundle_changed' })))
+    renderModal()
+    await search('widget')
+    const row = await screen.findByRole('option', { name: 'widget-wrangler' })
+    fireEvent.click(row)
+    await screen.findByTestId('meta-strip')
+    fireEvent.click(screen.getByRole('button', { name: 'Install Skill' }))
+
+    await waitFor(() => expect(mockApi.installDiscoveredSkill)
+      .toHaveBeenCalledWith('skillsh', 'acme/widget-wrangler', { overwrite: undefined, bundleSha256: digest }))
+    const notice = await within(row).findByRole('alert', undefined, { timeout: 5_000 })
+    expect(notice).toHaveTextContent(message)
+    // The preview was read again before Install came back, and no overwrite prompt: nothing is in the way.
+    expect(mockApi.previewDiscoveredSkill).toHaveBeenCalledTimes(2)
+    expect(screen.queryByRole('button', { name: 'Overwrite' })).not.toBeInTheDocument()
   })
 
   it('an already-installed result renders as Installed with no Install action', async () => {

@@ -9219,6 +9219,15 @@ name is hex can shadow a 7-character prefix), the bundle is read from
 that record back, so upstream cannot change an imported skill; re-importing is the
 update path and goes through the same human-only gate.
 
+**A skills.sh install writes the files its preview fetched.** A skills.sh row names
+no commit (a `github` row pins one), so a skills.sh preview returns `bundle_sha256`, a
+sha256 over the sorted `(path, contents)` pairs it fetched (a lone SKILL.md when the
+bundle came back empty), and the Add Skill modal sends it back with the install. An
+install whose own download hashes differently answers 409 `bundle_changed` and writes
+nothing; the modal reads the preview again before it offers Install. A request
+without the field installs as before, and the install's success audit event carries
+the digest of the files it fetched.
+
 **A bundle is complete or it is refused**, which is one rule covering every way a
 file could be left out: a failed fetch, a body that is not UTF-8, a per-file or
 running-total size ceiling, a file count over the ceiling, two names that collide

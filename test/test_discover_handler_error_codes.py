@@ -188,6 +188,14 @@ _INSTALL_CASES = [
         "Skill content exceeds size limit",
         "skill_too_large",
     ),
+    (
+        "changed-since-preview",
+        {**_OK, "bundle_sha256": "0" * 64},
+        _Provider(),
+        409,
+        "This skill changed after its preview. Check the preview again, then install.",
+        "bundle_changed",
+    ),
 ]
 
 
