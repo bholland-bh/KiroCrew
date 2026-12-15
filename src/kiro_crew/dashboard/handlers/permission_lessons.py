@@ -7,9 +7,9 @@ routes already make (``handlers/cron_lessons.py``), for the owner's global store
 * :func:`owner_lessons` reads each lesson's text, source and writer stamp from the
   store, as ``GET /api/lessons`` does. The move never takes a lesson's text from the
   agent.
-* :func:`remove_owner_lesson` removes one lesson by its whole text and scope, the
-  exact mode of ``DELETE /api/lessons``, and only while a stored lesson still has
-  that text.
+* :func:`remove_owner_lesson` removes one lesson by its whole text and scope, and
+  only while a stored lesson still has that text: the exact mode of
+  ``DELETE /api/lessons`` in the vector tier, one row in the JSONL tier.
 
 Both are blocking store reads; call them off the event loop.
 """
@@ -57,6 +57,29 @@ def _vector_tier(state: Any) -> tuple[Any, bool]:
     return vs, bool(vs.get_lessons(1)) or vs.algorithm_version == "v2"
 
 
+def _jsonl_text(row: Any) -> str:
+    """A JSONL row's whole text as it is shown: the rule, and its NOT-clause if any."""
+    from kiro_crew.vector_memory_runtime.lessons import _LESSON_NEGATIVE_SEP
+
+    if not isinstance(row.rule, str) or not row.rule.strip():
+        return ""
+    if isinstance(row.negative, str) and row.negative.strip():
+        return f"{row.rule.strip()}{_LESSON_NEGATIVE_SEP}{row.negative.strip()}"
+    return row.rule.strip()
+
+
+def _remove_jsonl_row(state: Any, lesson: OwnerLesson) -> bool:
+    """Remove the one JSONL row that is *lesson*, whole text and scope.
+
+    Not the store's remove by rule: that takes every row with the rule, also one
+    with another NOT-clause that no card showed.
+    """
+    for row in state.lessons.load_all():
+        if _jsonl_text(row) == lesson.text and row.repo_scope == lesson.repo_scope:
+            return bool(state.lessons.remove_row(row))
+    return False
+
+
 def owner_lessons(state: Any) -> list[OwnerLesson] | None:
     """Every lesson in the owner's global store, or ``None`` when it cannot be read here.
 
@@ -94,23 +117,10 @@ def owner_lessons(state: Any) -> list[OwnerLesson] | None:
                     )
                 )
             return found
-        from kiro_crew.vector_memory_runtime.lessons import _LESSON_NEGATIVE_SEP
-
         return [
-            OwnerLesson(
-                (
-                    f"{le.rule.strip()}{_LESSON_NEGATIVE_SEP}{le.negative.strip()}"
-                    if isinstance(le.negative, str) and le.negative.strip()
-                    else le.rule.strip()
-                ),
-                le.rule,
-                le.repo_scope,
-                "",
-                stamp_of(le.written_by),
-                "",
-            )
+            OwnerLesson(_jsonl_text(le), le.rule, le.repo_scope, "", stamp_of(le.written_by), "")
             for le in state.lessons.load_all()
-            if isinstance(le.rule, str) and le.rule.strip()
+            if _jsonl_text(le)
         ]
     except Exception:
         logger.warning("the owner's lessons could not be read for the move", exc_info=True)
@@ -120,8 +130,8 @@ def owner_lessons(state: Any) -> list[OwnerLesson] | None:
 def remove_owner_lesson(state: Any, lesson: OwnerLesson) -> bool:
     """Remove *lesson* from the owner's global store if its text is still stored.
 
-    The exact mode of the lesson delete route: the whole text and the lesson's own
-    scope, so a longer rule that contains it and a same-text lesson of another scope
+    The whole text and the lesson's own scope, so a longer rule that contains it, a
+    same-rule lesson with another NOT-clause and a same-text lesson of another scope
     stay. ``False`` when no stored lesson has that text any more, or nothing was removed.
     """
     try:
@@ -136,7 +146,7 @@ def remove_owner_lesson(state: Any, lesson: OwnerLesson) -> bool:
         if vector:
             removed = bool(vs.delete_lesson(lesson.selector, scope, exact=True))
         if not removed and not (vs is not None and vs.algorithm_version == "v2"):
-            removed = bool(state.lessons.remove(lesson.selector, scope, exact=True))
+            removed = _remove_jsonl_row(state, lesson)
     except Exception:
         logger.warning("a moved lesson could not be removed", exc_info=True)
         return False

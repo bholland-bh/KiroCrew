@@ -28,7 +28,7 @@ from typing import Any
 
 from kiro_crew.slack import people, permission_cards, permission_store, person_resolver
 from kiro_crew.slack.people import ROLE_MEMBER
-from kiro_crew.slack.permission_cards import Card
+from kiro_crew.slack.permission_cards import Card, Section
 from kiro_crew.slack.person_resolver import Target
 
 logger = logging.getLogger(__name__)
@@ -83,12 +83,15 @@ def _origin(lesson: Any) -> str:
     return "where it was saved is not recorded"
 
 
-def sections(card: Card, change: list[str], tail: list[str]) -> list[str]:
-    """A move card's text: who, each lesson whole, what the press saves and removes."""
-    out = [f"Move of permission lessons for {card.head()}"]
+def sections(card: Card, change: list[str], tail: Section) -> list[Section]:
+    """A move card's text: who, each lesson whole, what the press saves and removes.
+
+    Each lesson has a plain section of its own, so nothing in it is drawn as markup
+    or reads as a row of the card outside its section.
+    """
+    out = [Section(f"Move of permission lessons for {card.who()}")]
     for n, lesson in enumerate(card.lessons, 1):
-        quoted = "\n".join(f"> {row}" for row in _escape(lesson.text).splitlines())
-        out.append(f"Lesson {n} ({_origin(lesson)}):\n{quoted}")
+        out.append(Section(f"Lesson {n} ({_origin(lesson)}):\n{_escape(lesson.text)}", plain=True))
     if card.kind == "role" and card.now_role == card.new_role:
         change = [f"Saves nothing new: this person is already a {card.new_role}."]
         if card.new_role == ROLE_MEMBER:
@@ -97,7 +100,8 @@ def sections(card: Card, change: list[str], tail: list[str]) -> list[str]:
         change = ["Saves nothing new: the saved lines already say this."] + change
     else:
         change = ["Saves:"] + change
-    out.append("\n".join(change + [NOT_KEPT_TEXT, REMOVES_TEXT] + tail))
+    out.append(Section("\n".join(card.name_row() + change), plain=True))
+    out.append(Section("\n".join([NOT_KEPT_TEXT, REMOVES_TEXT, tail.text])))
     return out
 
 
@@ -166,11 +170,9 @@ def _take(
         if role != ROLE_MEMBER:
             return "a move can give the role member only"
     else:
-        problem = permission_store.line_problem(line)
+        problem = permission_cards.new_line_problem(line)
         if problem:
-            return permission_cards.LINE_PROBLEM_TEXT.get(
-                problem, permission_cards.LINE_PROBLEM_TEXT["unsafe"]
-            )
+            return permission_cards.LINE_PROBLEM_TEXT[problem]
     group = groups.setdefault(target.key, _Group(target))
     if lesson not in group.lessons:
         if len(group.lessons) >= LESSONS_PER_CARD:

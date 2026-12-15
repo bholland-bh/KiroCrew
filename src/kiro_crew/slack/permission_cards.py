@@ -105,15 +105,21 @@ LINE_PROBLEM_TEXT = {
         "changed. Word it shorter."
     ),
     "unsafe": (
-        "A line is one plain line with no space at either end and none of < > &, and "
-        "nothing that reads as prompt markup. Nothing was changed. Word it again."
+        "A line is one plain line with single spaces, no space at either end, none of "
+        "< > &, and nothing that reads as prompt markup. Nothing was changed. Word it again."
     ),
 }
 
 #: How long a card may be pressed.
 LAPSE_SECS = 3600.0
-#: The most cards that wait at once; the oldest is dropped first.
+#: The most cards that wait at once; a new card drops the oldest first.
 _WAITING_MAX = 64
+#: The most cards one turn may post: a move's item limit.
+_TURN_CARDS_MAX = 20
+TOO_MANY_CARDS_TEXT = (
+    f"This turn has already posted {_TURN_CARDS_MAX} cards, so no more are posted. "
+    "Nothing was changed. The owner can ask again in a new message."
+)
 
 SAVE_ACTION_ID = "kc_permission_save"
 #: A move card's "Save and remove the lessons".
@@ -281,11 +287,35 @@ def reset() -> None:
     """Forget every opening and every waiting card (tests, gateway stop)."""
     _openers.clear()
     _waiting.clear()
+    _posted_by_turn.clear()
 
 
 # ---------------------------------------------------------------------------
 # What a card would change
 # ---------------------------------------------------------------------------
+
+
+class Section(NamedTuple):
+    """One Slack section of a card. *plain* text is drawn as written, with no markup."""
+
+    text: str
+    plain: bool = False
+
+
+#: Characters that show as blank and are not a space: they can pad a text so its tail
+#: wraps onto a row of its own.
+_BLANK_FILLERS = frozenset("\u2800\u3164\u115f\u1160\uffa0")
+
+
+def reads_as_written(text: str) -> bool:
+    """Whether *text* shows on a card as one row a reader can take in: no padding.
+
+    A run of spaces or a blank filler character can push a text's tail onto its own
+    row, where it reads as a row of the card.
+    """
+    return "  " not in text and not any(
+        c in _BLANK_FILLERS or c.isspace() and c != " " for c in text
+    )
 
 
 @dataclass
@@ -307,13 +337,17 @@ class Card:
     #: its "Save and remove the lessons" press removes after the save.
     lessons: tuple[Any, ...] = ()
 
-    def head(self) -> str:
-        """Who the card is for: stored name, mention and id, so a look-alike shows."""
+    def who(self) -> str:
+        """Who the card is for, in words code wrote: the mention and the id."""
         if self.target.everyone:
             return "everyone on the shared list"
-        sender = self.target.sender_id
-        name = self.target.name or "(no stored name)"
-        return f"{name}, <@{sender}> ({sender})"
+        return f"<@{self.target.sender_id}> ({self.target.sender_id})"
+
+    def name_row(self) -> list[str]:
+        """The stored name, shown beside the mention and id so a look-alike shows."""
+        if self.target.everyone:
+            return []
+        return [f"Stored name: {self.target.name or '(none)'}"]
 
     def _change(self) -> list[str]:
         """What the press stores, row by row."""
@@ -339,12 +373,19 @@ class Card:
         rows += _numbered(self.after) or ["(no lines)"]
         return rows + ["Lines only allow. They never forbid."]
 
-    def sections(self, owner: str) -> list[str]:
-        """The card's text, one Slack section each; a plain card has one."""
-        tail = [PRESS_ONLY_TEXT, UNTIL_PRESSED_TEXT.format(owner=owner)]
+    def sections(self, owner: str) -> list[Section]:
+        """The card's text, one Slack section each.
+
+        The first and the last are words code wrote and may hold a mention. Every
+        stored or offered text (a name, a line, a lesson) sits in a plain section,
+        where Slack draws no bold, strike-through or link, so the owner reads what
+        the press stores.
+        """
+        tail = Section("\n".join([PRESS_ONLY_TEXT, UNTIL_PRESSED_TEXT.format(owner=owner)]))
         if not self.lessons:
             title = "Role change for" if self.kind == "role" else "Permission lines for"
-            return ["\n".join([f"{title} {self.head()}"] + self._change() + tail)]
+            body = Section("\n".join(self.name_row() + self._change()), plain=True)
+            return [Section(f"{title} {self.who()}"), body, tail]
         from kiro_crew.slack import permission_move
 
         return permission_move.sections(self, self._change(), tail)
@@ -395,6 +436,14 @@ def _lines_shown(own: Sequence[str], others: Sequence[str], target: Target) -> l
     return rows
 
 
+def new_line_problem(line: object) -> str:
+    """Why *line* may not go on a card: the store's own answer, or ``"unsafe"`` for padding."""
+    problem = permission_store.line_problem(line)
+    if problem:
+        return problem if problem in LINE_PROBLEM_TEXT else "unsafe"
+    return "" if isinstance(line, str) and reads_as_written(line) else "unsafe"
+
+
 def _plan_role(target: Target, role: object) -> Card | str:
     if target.everyone:
         return ROLE_EVERYONE_TEXT
@@ -423,9 +472,9 @@ def _plan_lines(
             return UNCHECKABLE_TEXT
         own, others = found.own, found.everyone
     if line is not None:
-        problem = permission_store.line_problem(line)
+        problem = new_line_problem(line)
         if problem:
-            return LINE_PROBLEM_TEXT.get(problem, LINE_PROBLEM_TEXT["unsafe"])
+            return LINE_PROBLEM_TEXT[problem]
     shown = _lines_shown(own, others, target)
     if replaces is None:
         if line is None:
@@ -479,7 +528,7 @@ def _plan_lines(
             + [f"Nothing was changed. Ways out: {ways}."]
         )
     if problem:
-        return LINE_PROBLEM_TEXT.get(problem, LINE_PROBLEM_TEXT["unsafe"])
+        return LINE_PROBLEM_TEXT["unsafe"]
     return Card(
         "lines",
         target,
@@ -552,7 +601,7 @@ class _Waiting:
     card: Card
     channel: str
     #: The card's text as posted, one Slack section each; the redraw keeps it.
-    sections: list[str]
+    sections: list[Section]
     made_at: float
     #: The card's own message ts; ``""`` until Slack answered the post.
     ts: str = ""
@@ -561,25 +610,45 @@ class _Waiting:
 #: ``card id -> the card that waits for the owner's press``. In memory on purpose:
 #: a press after a restart finds nothing and stores nothing.
 _waiting: dict[str, _Waiting] = {}
+#: ``turn task -> the cards that turn has posted``, so text that steers the agent
+#: inside the owner's turn cannot flood the thread or push out a waiting card.
+_posted_by_turn: "weakref.WeakKeyDictionary[asyncio.Task[Any], int]" = weakref.WeakKeyDictionary()
 
 
-def _drop_lapsed() -> None:
+def _drop_lapsed(*, make_room: bool = False) -> None:
+    """Forget the lapsed cards; with *make_room*, also the oldest ones over the bound.
+
+    Only a new card makes room. A press adds none, so it never ends another card.
+    """
     now = clock()
     for card_id in [k for k, w in _waiting.items() if now - w.made_at >= LAPSE_SECS]:
         _waiting.pop(card_id, None)
-    while len(_waiting) >= _WAITING_MAX:
+    while make_room and len(_waiting) >= _WAITING_MAX:
         _waiting.pop(next(iter(_waiting)), None)
 
 
+def _shown(sections: Sequence[Section]) -> str:
+    """A card's whole text, for the message's plain fallback."""
+    return "\n".join(section.text for section in sections)
+
+
 def _blocks(
-    sections: Sequence[str], card_id: str = "", *, move: bool = False
+    sections: Sequence[Section], card_id: str = "", *, move: bool = False
 ) -> list[dict[str, Any]]:
     """The card: its text, and its buttons while it waits (*card_id* given).
 
     A move card has three: save and remove the lessons, save and keep them, cancel.
     """
     blocks: list[dict[str, Any]] = [
-        {"type": "section", "text": {"type": "mrkdwn", "text": text}} for text in sections
+        {
+            "type": "section",
+            "text": (
+                {"type": "plain_text", "text": section.text, "emoji": False}
+                if section.plain
+                else {"type": "mrkdwn", "text": section.text}
+            ),
+        }
+        for section in sections
     ]
     if not card_id:
         return blocks
@@ -620,8 +689,12 @@ def _audit(caller: str, operation: str, outcome: str, resources: str, error: str
         logger.debug("permissions audit failed", exc_info=True)
 
 
-async def _slack_name(slack: Any, sender_id: str) -> str:
-    """Slack's own name for *sender_id* when it may be stored as it is, else ``""``."""
+async def _slack_name(slack: Any, cfg: Any, sender_id: str, is_owner: Callable[[str], bool]) -> str:
+    """Slack's own name for *sender_id* when it may be offered for storing, else ``""``.
+
+    Offered only when it may be stored as it is, shows as written, and names no
+    listed person who already has a stored name.
+    """
     try:
         profile = await slack.get_user_profile(sender_id)
     except Exception:
@@ -630,27 +703,40 @@ async def _slack_name(slack: Any, sender_id: str) -> str:
         return ""
     for field in ("real_name", "display_name"):
         name = profile.get(field)
-        if isinstance(name, str) and not people.name_problem(name.strip()):
-            return name.strip()
+        if not isinstance(name, str) or people.name_problem(name.strip()):
+            continue
+        name = name.strip()
+        if reads_as_written(name) and not await asyncio.to_thread(
+            person_resolver.name_in_use, cfg, name, is_owner
+        ):
+            return name
     return ""
 
 
 async def _post_card(session_key: str, opener: Opener, card: Card) -> str:
     """Post *card* in the thread of *opener*'s turn and keep its waiting record."""
+    # circular import: slack.handler imports the modules that call this.
+    from kiro_crew.slack import handler
     from kiro_crew.slack.code_channels import surface
 
     slack = surface.slack()
     if slack is None or not await surface.outbound_permitted():
         return POST_FAILED_TEXT
     if card.kind == "role" and card.target.by_mention and not card.target.name:
-        card.first_name = await _slack_name(slack, card.target.sender_id)
+        card.first_name = await _slack_name(
+            slack, handler.slack_cfg(), card.target.sender_id, handler.is_owner
+        )
     # Asked again after the awaits, right before the post: the turn may have ended,
     # or a listed person's text may have entered the session meanwhile.
     if owner_turn(session_key) is not opener:
         return NOT_OWNER_TURN_TEXT
+    turn = opener.task()
+    if turn is None or _posted_by_turn.get(turn, 0) >= _TURN_CARDS_MAX:
+        return TOO_MANY_CARDS_TEXT
+    _posted_by_turn[turn] = _posted_by_turn.get(turn, 0) + 1
     card_id = uuid.uuid4().hex
     sections = card.sections(surface.owner_name())
-    _drop_lapsed()
+    _drop_lapsed(make_room=True)
     waiting = _waiting[card_id] = _Waiting(card, opener.channel, sections, clock())
     resources = f"card={card_id} kind={card.kind} target={card.target.key}"
     if card.lessons:
@@ -659,7 +745,7 @@ async def _post_card(session_key: str, opener: Opener, card: Card) -> str:
         ts = await slack.post_blocks(
             opener.channel,
             _blocks(sections, card_id, move=bool(card.lessons)),
-            "\n".join(sections),
+            _shown(sections),
             thread_ts=opener.post_thread_ts,
         )
     except Exception:
@@ -716,8 +802,14 @@ async def answer(session_key: str, body: object, *, marked: bool = False) -> str
 
 def _store(cfg: Any, card: Card) -> str:
     """Write what *card* shows, if what it showed as "Now" is still stored."""
+    from kiro_crew.slack import shared_access
+
     target = card.target
-    if not target.everyone:
+    if target.everyone:
+        # ``everyone`` is the live list: with sharing off or nobody on it, nothing is stored.
+        if not shared_access.listed_ids(cfg):
+            return people.STALE
+    else:
         found = people.resolve(cfg, target.key)
         if found is None or found.key != target.key:
             return people.STALE
@@ -787,10 +879,10 @@ async def handle_press(orch: Any, payload: dict[str, Any]) -> bool:
             stale = result in (people.STALE, people.LINKED)
             outcome = STALE_TEXT if stale else NOT_SAVED_TEXT
             _audit(user, "save", "denied" if stale else "error", resources, result)
-    sections = [*waiting.sections, f"*{outcome}*"]
+    sections = [*waiting.sections, Section(f"*{outcome}*")]
     try:
         if slack is not None:
-            await slack.update_message(channel, msg_ts, "\n".join(sections), _blocks(sections))
+            await slack.update_message(channel, msg_ts, _shown(sections), _blocks(sections))
             return True
     except Exception:
         logger.warning("a pressed permissions card could not be redrawn", exc_info=True)

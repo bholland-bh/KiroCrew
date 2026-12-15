@@ -101,7 +101,18 @@ def find(cfg: Any, person: object, *, is_owner: Any) -> Target | str:
         return NO_PERSON_TEXT
     if wanted == people.EVERYONE:
         return Target(people.EVERYONE)
-    # One entry per stored person: two listed ids linked to one entry are one match.
+    matches = _named(cfg, wanted, is_owner)
+    shown = " ".join(text.split())[: people.NAME_MAX]
+    if len(matches) == 1:
+        return matches[0]
+    return (SEVERAL_TEXT if matches else NO_MATCH_TEXT).format(name=shown)
+
+
+def _named(cfg: Any, wanted: str, is_owner: Any) -> list[Target]:
+    """The listed people whose stored name, or its first word, is the folded *wanted*.
+
+    One entry per stored person: two listed ids linked to one entry are one match.
+    """
     matches: dict[str, Target] = {}
     for sender_id in shared_access.listed_ids(cfg):
         if not isinstance(sender_id, str) or is_owner(sender_id):
@@ -112,7 +123,16 @@ def find(cfg: Any, person: object, *, is_owner: Any) -> Target | str:
         stored = fold(found.name)
         if wanted in (stored, stored.split(" ", 1)[0]):
             matches.setdefault(found.key, found)
-    shown = " ".join(text.split())[: people.NAME_MAX]
-    if len(matches) == 1:
-        return next(iter(matches.values()))
-    return (SEVERAL_TEXT if matches else NO_MATCH_TEXT).format(name=shown)
+    return list(matches.values())
+
+
+def name_in_use(cfg: Any, name: str, is_owner: Any) -> bool:
+    """Whether *name*, or its first word, already names a listed person, or is ``everyone``.
+
+    A person sets their own Slack name, so one that a stored name already answers to
+    is never offered for storing: they would be picked by another person's name.
+    """
+    for wanted in {fold(name), fold(name).split(" ", 1)[0]}:
+        if wanted == people.EVERYONE or _named(cfg, wanted, is_owner):
+            return True
+    return False

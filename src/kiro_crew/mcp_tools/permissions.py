@@ -7,7 +7,8 @@ whose running turn the owner's own Slack message opened
 (``slack.permission_cards.answer``), and only the owner's press on that card stores
 anything. Every other caller reads one fixed sentence.
 
-The reply is text for the agent to say. It never holds a Slack id for a name.
+The reply is text for the agent to say. Asked for a name, it gives no Slack id: the
+gateway resolves the name. The list shows a mention only for a person with no stored name.
 """
 
 from __future__ import annotations

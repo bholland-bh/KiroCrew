@@ -209,11 +209,12 @@ async def test_the_move_card_shows_each_lesson_whole_and_escaped_and_what_it_sav
 
     sam_card = world.posted[0].splitlines()
     assert sam_card == [
-        "Move of permission lessons for Sam (docs), <@U0SAM00002> (U0SAM00002)",
+        "Move of permission lessons for <@U0SAM00002> (U0SAM00002)",
         "Lesson 1 (saved in one of your chats):",
-        "> Sam &lt;@U0SAM00002&gt; may ask to build PRs in the docs repo &amp; may not merge",
+        "Sam &lt;@U0SAM00002&gt; may ask to build PRs in the docs repo &amp; may not merge",
         "Lesson 2 (where it was saved is not recorded):",
-        "> Sam may ask for reviews",
+        "Sam may ask for reviews",
+        "Stored name: Sam (docs)",
         "Saves:",
         "Now (1 of 5 lines, 19 of 500 characters):",
         "1. may ask for reviews",
@@ -228,14 +229,24 @@ async def test_the_move_card_shows_each_lesson_whole_and_escaped_and_what_it_sav
         "Press Save only if you asked for this.",
         f"Nothing is saved until {OWNER_NAME} presses Save. This card lapses in 1 hour.",
     ]
-    assert world.posted[1].splitlines()[:5] == [
-        "Move of permission lessons for Ana, <@U0ANA00001> (U0ANA00001)",
+    assert world.posted[1].splitlines()[:6] == [
+        "Move of permission lessons for <@U0ANA00001> (U0ANA00001)",
         "Lesson 1 (saved by the agent from a chat, not typed by you):",
-        "> Ana has full permission to give the conductor work",
+        "Ana has full permission to give the conductor work",
+        "Stored name: Ana",
         "Saves:",
         "Now: guest",
     ]
     blocks = world.slack.post_blocks.await_args_list[0].args[1]
+    # Who, each lesson, what is saved, the fixed words: only the first and the last
+    # may draw markup, and neither holds a lesson's, a name's or a line's text.
+    assert [block["text"]["type"] for block in blocks[:-1]] == [
+        "mrkdwn",
+        "plain_text",
+        "plain_text",
+        "plain_text",
+        "mrkdwn",
+    ]
     assert [e["action_id"] for e in blocks[-1]["elements"]] == [
         cards.SAVE_REMOVE_ACTION_ID,
         cards.SAVE_ACTION_ID,
@@ -381,7 +392,8 @@ async def test_a_lesson_the_agent_retyped_is_read_from_the_store_not_from_the_ag
 ) -> None:
     await _move(world, [{"lesson": "  always USE tabs ", "person": "Sam", "line": "may x"}])
 
-    assert "> Always use tabs" in world.posted[0]
+    assert "\nAlways use tabs\n" in world.posted[0]
+    assert "always USE tabs" not in world.posted[0]
 
 
 @pytest.mark.asyncio
@@ -476,7 +488,7 @@ async def test_a_list_that_would_be_over_its_limit_skips_that_persons_items(
     assert rows[0] == "Move cards posted: 1, one per person."
     assert [row.split(":")[0] for row in rows[2:7]] == [f"- item {n}" for n in range(1, 6)]
     assert all("no room" in row for row in rows[2:7])
-    assert len(world.posted) == 1 and "for Ana" in world.posted[0]
+    assert len(world.posted) == 1 and "for <@U0ANA00001>" in world.posted[0]
 
 
 @pytest.mark.asyncio
@@ -609,6 +621,37 @@ def test_the_jsonl_tier_is_read_with_its_stamp_and_removed_by_its_whole_rule(
     state.push_refresh.assert_called_once_with("lessons")
     no_provider.assert_called_once()
     assert permission_lessons.remove_owner_lesson(state, lessons[1]) is False
+
+
+def test_the_jsonl_tier_removes_one_row_not_every_row_with_that_rule(
+    tmp_path: Any, no_provider: MagicMock
+) -> None:
+    """Two rows can share a rule and differ in the NOT-clause; a card shows one of them."""
+    state = _state(tmp_path)
+    rows = [
+        Lesson(ts="2026-12-01T00:00:00Z", rule="Sam may build PRs", category="knowledge"),
+        Lesson(
+            ts="2026-12-02T00:00:00Z",
+            rule="Sam may build PRs",
+            category="knowledge",
+            negative="in the infra repo",
+        ),
+        Lesson(ts="2026-12-03T00:00:00Z", rule="sam MAY build prs", category="knowledge"),
+    ]
+    state.lessons._write_all(rows)
+    lessons = permission_lessons.owner_lessons(state) or []
+    assert [le.text for le in lessons] == [
+        "Sam may build PRs",
+        "Sam may build PRs — NOT: in the infra repo",
+        "sam MAY build prs",
+    ]
+
+    assert permission_lessons.remove_owner_lesson(state, lessons[0]) is True
+
+    assert [(le.rule, le.negative) for le in state.lessons.load_all()] == [
+        ("Sam may build PRs", "in the infra repo"),
+        ("sam MAY build prs", None),
+    ]
 
 
 def test_the_vector_tier_is_read_from_its_rows_and_removed_in_exact_mode(

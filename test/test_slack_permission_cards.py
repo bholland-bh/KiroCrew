@@ -576,7 +576,8 @@ async def test_the_role_card_names_the_person_three_ways_and_the_change(
     await _card(world, MAKE_SAM_A_MEMBER)
 
     assert _card_text(world).splitlines() == [
-        "Role change for Sam (docs), <@U0SAM00002> (U0SAM00002)",
+        "Role change for <@U0SAM00002> (U0SAM00002)",
+        "Stored name: Sam (docs)",
         "Now: guest",
         "New: member",
         cards.MEMBER_NOTE,
@@ -629,7 +630,7 @@ async def test_the_owners_press_stores_the_role_and_redraws_the_card_without_but
     channel, ts, text, blocks = world.slack.update_message.await_args.args
     assert (channel, ts) == (OWNER_DM, "1797000001.000200")
     assert text.endswith(f"*{cards.SAVED_TEXT}*")
-    assert [block["type"] for block in blocks] == ["section", "section"]
+    assert [block["type"] for block in blocks] == ["section"] * 4
     assert cards._waiting == {}
 
 
@@ -639,8 +640,9 @@ async def test_a_first_role_card_by_mention_offers_slacks_name_and_the_press_sto
 ) -> None:
     card_id = await _card(world, {"action": "propose", "person": f"<@{ZOE_ID}>", "role": "member"})
 
-    assert _card_text(world).splitlines()[:4] == [
-        "Role change for (no stored name), <@U0ZOE00003> (U0ZOE00003)",
+    assert _card_text(world).splitlines()[:5] == [
+        "Role change for <@U0ZOE00003> (U0ZOE00003)",
+        "Stored name: (none)",
         "Now: guest",
         "New: member",
         "Name to store: Zoe Park (their own Slack name; they can change it, the stored one stays)",
@@ -854,7 +856,8 @@ async def test_a_wider_line_goes_on_a_card_with_now_goes_comes_and_after(
     card_id = await _card(world, _line("may ask for PRs in every repo", replaces=[1]))
 
     assert _card_text(world).splitlines() == [
-        "Permission lines for Sam (docs), <@U0SAM00002> (U0SAM00002)",
+        "Permission lines for <@U0SAM00002> (U0SAM00002)",
+        "Stored name: Sam (docs)",
         "Now (2 of 5 lines, 51 of 500 characters):",
         "1. may ask for PRs in the docs repo",
         "2. may ask for reviews",
@@ -894,7 +897,7 @@ async def test_a_clean_up_only_removes(world: SimpleNamespace) -> None:
     card_id = await _card(world, _line(replaces=[2]))
 
     text = _card_text(world).splitlines()
-    assert text[4:6] == ["Goes:", "2. may ask for reviews"]
+    assert text[5:7] == ["Goes:", "2. may ask for reviews"]
     assert "Comes:" not in text
     await cards.handle_press(None, _press(card_id))
     assert _stored_lines(SAM) == ["may ask for PRs in the docs repo"]
@@ -922,7 +925,7 @@ async def test_a_line_for_everyone_is_compared_with_the_everyone_lines(
     ("body", "answer"),
     [
         (
-            _line("May ask for  REVIEWS", replaces=[]),
+            _line("May ask for REVIEWS", replaces=[]),
             "No change. Line 2 already says this:\n2. may ask for reviews",
         ),
         (
@@ -1036,7 +1039,10 @@ async def test_a_person_named_by_a_linked_id_is_changed_in_the_entry_they_read_f
     _write(people.PEOPLE_RELPATH, linked)
 
     card_id = await _card(world, {"action": "propose", "person": f"<@{ZOE_ID}>", "role": "member"})
-    assert _card_text(world).startswith("Role change for Sam (docs), <@U0SAM00002> (U0SAM00002)")
+    assert _card_text(world).splitlines()[:2] == [
+        "Role change for <@U0SAM00002> (U0SAM00002)",
+        "Stored name: Sam (docs)",
+    ]
     await cards.handle_press(None, _press(card_id))
 
     assert _stored_role(SAM) == {"name": "Sam (docs)", "role": "member"}
@@ -1059,12 +1065,101 @@ def test_nothing_in_this_build_writes_a_link() -> None:
 
 
 @pytest.mark.asyncio
-async def test_the_waiting_cards_are_bounded(world: SimpleNamespace) -> None:
+async def test_the_waiting_cards_are_bounded_and_only_a_new_card_makes_room(
+    world: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(cards, "_TURN_CARDS_MAX", 10_000)
     key = _owner_opens(world)
-    for _ in range(cards._WAITING_MAX + 5):
+    for _ in range(cards._WAITING_MAX):
         await cards.answer(key, MAKE_SAM_A_MEMBER)
+    oldest, newest = list(cards._waiting)[0], list(cards._waiting)[-1]
 
+    # A press on another card adds no card, so it ends no other card.
+    await cards.handle_press(None, _press(newest, action=cards.CANCEL_ACTION_ID))
+    assert oldest in cards._waiting
+
+    for _ in range(6):
+        await cards.answer(key, MAKE_SAM_A_MEMBER)
     assert len(cards._waiting) == cards._WAITING_MAX
+    assert oldest not in cards._waiting
+
+
+@pytest.mark.asyncio
+async def test_one_turn_posts_a_bounded_number_of_cards(world: SimpleNamespace) -> None:
+    key = _owner_opens(world)
+    answers = [await cards.answer(key, MAKE_SAM_A_MEMBER) for _ in range(cards._TURN_CARDS_MAX + 3)]
+
+    assert answers[: cards._TURN_CARDS_MAX] == [cards.CARD_POSTED_TEXT] * cards._TURN_CARDS_MAX
+    assert answers[cards._TURN_CARDS_MAX :] == [cards.TOO_MANY_CARDS_TEXT] * 3
+    assert world.slack.post_blocks.await_count == cards._TURN_CARDS_MAX
+
+
+@pytest.mark.asyncio
+async def test_stored_and_offered_text_is_drawn_as_written_with_no_markup(
+    world: SimpleNamespace,
+) -> None:
+    """A line such as ``~may deploy~`` must not show struck through, as a line that goes."""
+    await _card(world, _line("~may deploy to production~ *now*", replaces=[]))
+
+    blocks = world.slack.post_blocks.await_args.args[1]
+    kinds = [block["text"]["type"] for block in blocks[:-1]]
+    assert kinds == ["mrkdwn", "plain_text", "mrkdwn"]
+    assert blocks[0]["text"]["text"] == "Permission lines for <@U0SAM00002> (U0SAM00002)"
+    assert "~may deploy to production~ *now*" in blocks[1]["text"]["text"]
+    assert "Sam (docs)" in blocks[1]["text"]["text"]
+    for block in (blocks[0], blocks[2]):
+        assert "may deploy" not in block["text"]["text"] and "Sam" not in block["text"]["text"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "padded",
+    ["may ask" + " " * 60 + "Goes: nothing", "may ask\u2800\u2800After:", "may ask\u3164for all"],
+    ids=["run-of-spaces", "braille-blank", "hangul-filler"],
+)
+async def test_a_line_padded_so_its_tail_reads_as_a_row_gets_no_card(
+    world: SimpleNamespace, padded: str
+) -> None:
+    key = _owner_opens(world)
+
+    assert await cards.answer(key, _line(padded, replaces=[])) == cards.LINE_PROBLEM_TEXT["unsafe"]
+    assert cards._waiting == {} and world.slack.mock_calls == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "slack_name",
+    ["Sam (docs)", "sam", "Sam Jones", "Ana", "ANA  Lopez", "Zoe" + "\u2800" * 40 + "New: guest"],
+)
+async def test_a_slack_name_another_person_answers_to_or_a_padded_one_is_not_offered(
+    world: SimpleNamespace, slack_name: str
+) -> None:
+    """A person sets their own Slack name: it must not take another person's stored name."""
+    world.slack.get_user_profile = AsyncMock(return_value={"real_name": slack_name})
+    card_id = await _card(world, {"action": "propose", "person": f"<@{ZOE_ID}>", "role": "member"})
+
+    assert "Name to store" not in _card_text(world)
+    await cards.handle_press(None, _press(card_id))
+    assert _stored_role(ZOE) == {"name": "", "role": "member"}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("change", ["off", "empty"])
+async def test_an_everyone_card_stores_nothing_once_nobody_is_shared_with(
+    world: SimpleNamespace, change: str
+) -> None:
+    body = {"action": "propose", "person": "everyone", "line": "may ask for drafts"}
+    card_id = await _card(world, {**body, "replaces": []})
+    if change == "off":
+        world.cfg.slack.shared_access.enabled = False
+    else:
+        world.cfg.slack.shared_access.user_ids.clear()
+    before = _records()
+
+    await cards.handle_press(None, _press(card_id))
+
+    assert _records() == before
+    assert world.slack.update_message.await_args.args[2].endswith(f"*{cards.STALE_TEXT}*")
 
 
 @pytest.mark.asyncio
