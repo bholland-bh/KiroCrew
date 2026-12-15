@@ -35,6 +35,7 @@ from kiro_crew.env import (
     expand_spec_args,
 )
 from kiro_crew.mcp_cleanup import (
+    adopt_copied_launch,
     invalid_disabled_flag,
     mcp_entries_muted,
     mcp_entry_installs_server,
@@ -277,12 +278,11 @@ def _app_owned_mcp_server_apps(mounted_servers: Mapping[str, Any]) -> dict[str, 
 # not model) and survives by being ABSENT here and from
 # :data:`_DECLARATION_OWNED_MCP_KEYS`, so one invented later defaults to
 # surviving.
-# ``url`` is absent (a transport needs a scope that declares one;
-# ``test_mcp_rebuild_reconsumption`` owns that). ``headers`` is absent too --
-# reconciling it without its ``url`` would pair this source's credential with the
-# entry's old endpoint. mcp.md calls this adopting as a unit. ``command``, ``args``
-# and ``env`` are one such unit and are reconciled together by
-# :func:`_merge_command_unit`, not here.
+# ``url`` and ``headers`` are absent: reconciled apart, a source's credential would
+# pair with the entry's old endpoint, and a ``url`` would displace the command of an
+# entry the user wrote (``test_mcp_rebuild_reconsumption``). mcp.md calls this adopting
+# as a unit: ``command``, ``args`` and ``env`` by :func:`_merge_command_unit`, and a
+# stamped copy's whole launch by :func:`adopt_copied_launch`.
 _SOURCE_OWNED_MCP_KEYS = ("timeout", "disabled")
 
 # Keys a source owns only where it DECLARES the server (a ``command`` or a
@@ -457,7 +457,7 @@ def _merge_source_owned(
         return
     stale.discard(name)
     _project_modifier_keys(existing, spec)
-    if not edition_owned:
+    if not edition_owned and not adopt_copied_launch(existing, spec):
         _previous = _merge_command_unit(existing, spec, name)
         if _previous is not None:
             replaced[name] = _previous
