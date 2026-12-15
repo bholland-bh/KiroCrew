@@ -705,8 +705,7 @@ async def _decide_permission_request(turn: _ChatTurn, event) -> Literal[_Flow.CO
     # A call only a person may approve (``person_ask``): an LTS organisation's ``ask``
     # rule on a KAS web term, the AWS access tool, or a cloud command that cannot be
     # undone (``security.soft_confirm``) on a turn a person drives, outside YOLO; an
-    # app's unattended slot or a monitor's self-wake runs it as before, audited. A
-    # plan handoff is not held here: it takes the path of any other request.
+    # app's unattended slot or a monitor's self-wake runs it as before, audited.
     from kiro_crew import person_ask
     from kiro_crew.security import soft_confirm as _soft_confirm
 
@@ -715,8 +714,7 @@ async def _decide_permission_request(turn: _ChatTurn, event) -> Literal[_Flow.CO
         state.is_yolo_active()
         and state.yolo_reaches(slot, channel_origin=turn._directive_channel_origin)
     )
-    _web_term = await person_ask.needs_person(event, soft_confirm=_soft)
-    _web_ask = "" if _web_term == person_ask.PLAN_TERM else _web_term
+    _web_ask = person_ask.term_past_trust(await person_ask.needs_person(event, soft_confirm=_soft))
     turn._web_ask = _web_ask
     if _nobody:
         await _soft_confirm.audit_unattended(

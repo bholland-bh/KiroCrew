@@ -91,6 +91,14 @@ def held_past_trust(phrases: list[str]) -> list[str]:
     return [phrase for phrase in phrases if phrase != PLAN_HELD_PHRASE]
 
 
+def term_past_trust(term: str) -> str:
+    """*term* (:func:`needs_person`), or ``""`` for a plan handoff.
+
+    The dashboard chat holds no plan handoff: it takes the path of any other request.
+    """
+    return "" if term == PLAN_TERM else term
+
+
 def card_notice(term: str) -> str:
     """The line the approval card shows for a request :func:`needs_person` named."""
     if term == aws_hold.TERM:
