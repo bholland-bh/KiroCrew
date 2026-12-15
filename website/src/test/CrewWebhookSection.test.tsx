@@ -97,6 +97,26 @@ describe('crew webhook pane — lists only this crew\'s bindings', () => {
     await waitFor(() => expect(screen.getByText('Poller')).toBeInTheDocument())
   })
 
+  it('lists a token pinned to another agent once this crew has registered a hook', async () => {
+    // register_hook keys a hook on a crew's own memory `<store>:<hook id>`, and a
+    // token pinned to any agent can deliver to it: that turn runs on this memory.
+    mockApi.webhooks.mockResolvedValue(view(
+      [token({ label: 'Deploy bot', agent: 'deploy' })],
+      { contexts: [{ hook_id: 'radar:review-pr-123' }] },
+    ))
+    renderPane({ name: 'radar', kiro_agent: 'kirocrew', memory_store: 'radar' })
+    await waitFor(() => expect(screen.getByText('Deploy bot')).toBeInTheDocument())
+  })
+
+  it('does not list it for a hook registered on another crew\'s memory', async () => {
+    mockApi.webhooks.mockResolvedValue(view(
+      [token({ label: 'Deploy bot', agent: 'deploy' })],
+      { contexts: [{ hook_id: 'radarx:review-pr-123' }] },
+    ))
+    renderPane({ name: 'radar', kiro_agent: 'kirocrew', memory_store: 'radar' })
+    await waitFor(() => expect(screen.getByTestId('crew-webhook-empty')).toBeInTheDocument())
+  })
+
   it('lists a token pinned to the declared name a file-name binding runs', async () => {
     // An older row stores the template's file name; dispatch runs the name the
     // file declares, which is the crew's own name here and what the token pins.

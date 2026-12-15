@@ -58,12 +58,21 @@ interface WebhookTokenLike {
 export interface CrewBindingLike {
   name: string
   kiro_agent: string
+  /** Optional: a caller without it never matches a registered hook. */
+  memory_store?: string
+}
+
+/** A registered hook as the webhooks payload lists it. */
+interface WebhookContextLike {
+  hook_id: string
 }
 
 /** Whether `token` can start turns as `crew`. A token pins an agent template,
  *  never a crew, so it is listed for every crew that runs the pinned template.
  *  A crew with its own memory is included on purpose: a hook it registers keeps
- *  its memory, and a token on its template can deliver to that hook. The crew's
+ *  its memory, and a token on its template can deliver to that hook. Once such a
+ *  hook exists (`register_hook` keys it `<store>:<hook id>`), a token pinned to
+ *  ANY agent can deliver to it too, so every pinned token is listed. The crew's
  *  own name also matches: an older row can store the template's file name
  *  (`KiroPkg-captain`) that dispatch maps to the name the file declares
  *  (`captain`), and that declared name is what a token pins.
@@ -76,9 +85,13 @@ export interface CrewBindingLike {
 export function webhookBoundToCrew(
   token: WebhookTokenLike,
   crew: CrewBindingLike | undefined,
+  contexts: readonly WebhookContextLike[] | undefined,
 ): boolean {
   const agent = token.agent || ''
-  return agent !== '' && (crew?.kiro_agent === agent || crew?.name === agent)
+  if (agent === '') return false
+  if (crew?.kiro_agent === agent || crew?.name === agent) return true
+  const store = crew?.memory_store || ''
+  return store !== '' && (contexts || []).some(c => c.hook_id.startsWith(`${store}:`))
 }
 
 /** Whether `token` can actually start a turn right now. Two switches silence a
