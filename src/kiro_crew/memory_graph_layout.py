@@ -243,7 +243,8 @@ class StoreRows:
     ids: list[str] = field(default_factory=list)
     kinds: list[str] = field(default_factory=list)
     vectors: np.ndarray = field(default_factory=lambda: np.empty((0, PROJ_DIM), np.float32))
-    #: ``(id, kind)`` of rows with no vector, or one of another width.
+    #: ``(id, kind)`` of rows with no vector, one of another width, or one
+    #: holding a NaN or an infinity.
     unembedded: list[tuple[str, str]] = field(default_factory=list)
     #: Tokens of every row, embedded or not.
     tokens: dict[str, list[str]] = field(default_factory=dict)
@@ -359,17 +360,22 @@ def read_store(db_path: Path, progress: BuildProgress = NO_PROGRESS) -> StoreRow
         for rid, kind, blob, tags in _iter_rows(db):
             read_one()
             out.tokens[rid] = row_tokens(rid, kind, tags)
-            if dim and blob and len(blob) == dim * 4:
+            vec = np.frombuffer(blob, np.float32) if dim and blob and len(blob) == dim * 4 else None
+            # A vector holding a NaN or an infinity has no direction: read as no
+            # vector, as the store index reads it (memory_index.store_index._unit),
+            # so it cannot turn the covariance, and the whole build, NaN.
+            if vec is not None and np.isfinite(vec).all():
                 out.ids.append(rid)
                 out.kinds.append(kind)
                 out.fps[rid] = vector_fingerprint(blob)
-                batch.append(np.frombuffer(blob, np.float32))
+                batch.append(vec)
                 if len(batch) >= READ_CHUNK:
                     flush_cov()
             else:
                 if blob:
-                    # A vector of another width cannot be projected, but its
-                    # fingerprint is filed so the reconcile does not place it again.
+                    # A vector of another width, or a non-finite one, cannot be
+                    # projected, but its fingerprint is filed so the reconcile
+                    # does not place it again.
                     out.fps[rid] = vector_fingerprint(blob)
                 out.unembedded.append((rid, kind))
         flush_cov()

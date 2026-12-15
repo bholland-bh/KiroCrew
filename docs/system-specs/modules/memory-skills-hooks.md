@@ -2485,7 +2485,9 @@ fall from 19.5% to 0, and the links that cross between topics run to a
 neighbouring disc more often (a median gap of 4.0 radii instead of 5.1); a
 variant of concentric rings growing by φ, one sector per topic group, spread the
 same store over 3 times the width with 6% disc and was not taken. A row with no vector joins the topic nearest the rows that share its
-tags or key namespace, on that topic's own disc, which grows to hold it; what
+tags or key namespace, on that topic's own disc, which grows to hold it (so does
+a row whose vector is of another width or holds a NaN or an infinity: the build
+reads it as none, as the store index does, `read_store`); what
 is still unplaced goes on one disc labelled "No topic yet" (`NO_TOPIC_LABEL`).
 The discs are then packed on the sunflower spiral again, each topic near its side
 of the map and the no-topic disc, whose rows have no side, in the middle, and
