@@ -1538,16 +1538,14 @@ async def _stream_task(
                 # for their sweep of the waiting card (``held_past_trust``).
                 _person_phrases = await person_ask.held_phrases(event, soft_confirm=not _yolo)
                 _person_held = bool(person_ask.held_past_trust(_person_phrases))
-                _bot_held = bool(
-                    await asyncio.to_thread(
-                        mate_held_rules.held_for,
-                        event,
-                        session_key=agent.session_key,
-                        agent=agent.agent_name,
-                    )
+                _bot_rules = await asyncio.to_thread(
+                    mate_held_rules.held_for,
+                    event,
+                    session_key=agent.session_key,
+                    agent=agent.agent_name,
                 )
-                _held = _bot_held or bool(_person_phrases)
-                if not (_bot_held or _person_held) and (
+                _held = bool(_bot_rules or _person_phrases)
+                if not (_bot_rules or _person_held) and (
                     _yolo or (channel.trusted and session_mode_permitted("trust"))
                 ):
                     approval_outcome = (
