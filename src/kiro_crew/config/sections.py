@@ -188,6 +188,7 @@ from kiro_crew.config.sections_agent_fields import (  # noqa: F401
     OPTIMIZER_INSTRUCTIONS_HELP,
     OPTIMIZER_INSTRUCTIONS_MAX_CHARS,
     ROLE_MODEL_KEYS,
+    STRANDS_PROVIDERS_HELP,
     YOLO_UNTIL_SHUTDOWN,
     _bot_name_char,
     _chat_runtime_sharing_harness_defaults,
