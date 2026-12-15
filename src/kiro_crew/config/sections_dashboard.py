@@ -100,6 +100,10 @@ FEATURE_PREVIEW_FLAGS: tuple[str, ...] = (
     # Has server behavior once its readers land: read through
     # kiro_crew.usage_limit_contract.usage_limit_windows_on.
     "usage_limit_windows",
+    # Has server behavior: kiro_crew.usage_limit_pause.usage_limit_pause_on makes a
+    # spent usage limit that names its reset hold sub-agents, crons and background
+    # passes until then.
+    "usage_limit_pause",
     "visual_refresh",
     "webhooks",
     # Has server behavior: kiro_crew.widgets_preview gates `widgets` on

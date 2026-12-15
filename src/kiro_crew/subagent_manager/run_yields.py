@@ -310,6 +310,7 @@ async def _yield_for_dependency_impl(
     """
     from kiro_crew.taskq.dependency import (
         KIND_CONCURRENCY_EXCEEDED,
+        KIND_QUOTA_EXHAUSTED,
         KIND_RATE_LIMITED,
         OUTCOME_NO_ROW,
         PHASE_WAITING,
@@ -394,6 +395,10 @@ async def _yield_for_dependency_impl(
     self._manager._taskq_pump()
     deadline = coordinator.wait_deadline_secs or 0.0
     timeout = (deadline if deadline > 0 else 86400.0) + coordinator.backoff_max_secs + 60.0
+    if signal.kind == KIND_QUOTA_EXHAUSTED and verdict.retry_at is not None:
+        # A spent limit waits for its stated reset, which can be hours past the
+        # wall-clock budget (the coordinator counts that budget from the reset).
+        timeout += max(0.0, float(verdict.retry_at) - now)
     # The wake itself queues the resume (``taskq_wake_through``); this
     # only parks on the grant.
     woke = await self._manager._await_lane_resume(
@@ -631,12 +636,15 @@ async def _dependency_verdict(
     keep a LATER stream mark from advancing the parked row back out of the
     wait the coordinator just recorded on it.
 
-    A run with no row is held on the scope for a provider throttle only: our own
-    infrastructure scopes keep their answer (the L1 rung surfaces the completion),
-    and so do the other dependency kinds, which keep the in-turn ladder.
+    A run with no row is held on the scope for a provider throttle, and for a spent
+    usage limit that names its reset (a quota signal is only ever retryable then,
+    ``kiro_crew.usage_limit_pause``): our own infrastructure scopes keep their answer
+    (the L1 rung surfaces the completion), and so do the other dependency kinds,
+    which keep the in-turn ladder.
     """
     from kiro_crew.taskq.dependency import (
         KIND_CONCURRENCY_EXCEEDED,
+        KIND_QUOTA_EXHAUSTED,
         KIND_RATE_LIMITED,
         is_infra_scope,
     )
@@ -647,6 +655,7 @@ async def _dependency_verdict(
     hold_rowless = signal.kind in (
         KIND_RATE_LIMITED,
         KIND_CONCURRENCY_EXCEEDED,
+        KIND_QUOTA_EXHAUSTED,
     ) and not is_infra_scope(signal.dependency_scope)
     args = (coordinator, store, info.id, signal, info._taskq_generation or None, hold_rowless)
     if store is None or not type(admission).pump_off_loop:
