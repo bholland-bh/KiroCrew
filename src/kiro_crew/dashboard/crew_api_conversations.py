@@ -737,6 +737,8 @@ def _create_within_limit(
         empty = sum(1 for record in store.listed(caller) if not record["turns"])
         if empty >= GRANT_EMPTY_CONVERSATIONS_MAX:
             return None
+    if chat is None:
+        return store.create(metadata, caller)
     return store.create(metadata, caller, conversation_id=conversation_id, chat=chat)
 
 

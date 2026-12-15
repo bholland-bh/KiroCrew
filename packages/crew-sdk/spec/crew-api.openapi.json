@@ -6235,7 +6235,7 @@
     },
     "/v1/conversations/{conversation_id}/archive": {
       "post": {
-        "description": "Proposed amendment, 2026-12-15 (chat conversations, (3)): closes the chat of a conversation this grant created with crew.chat, as the close button of its tab does. The owner's History keeps the chat. The conversation stays readable with crew.chat.state archived, and a later turn in it is 409 chat_archived. 409 response_in_progress while a turn runs in the chat, the owner's own included; the chat is then left open. A conversation without crew.chat, and one of another grant, is 404 not_found. Only an app credential calls this: the machine owner closes chats in the dashboard.",
+        "description": "Proposed amendment, 2026-12-15 (chat conversations, (3)): closes the chat of a conversation this grant created with crew.chat, as the close button of its tab does. The owner's History keeps the chat. The conversation stays readable with crew.chat.state archived, and a later turn in it is 409 chat_archived. 409 response_in_progress while a turn runs in the chat, the owner's own included; the chat is then left open. A conversation without crew.chat, and one of another grant, is 404 not_found. The machine owner is served too, and finds no chat here: only an app opens one with crew.chat, and the owner closes chats in the dashboard.",
         "operationId": "archiveConversation",
         "parameters": [
           {
@@ -6313,6 +6313,9 @@
             "delegatedCredential": [
               "chats:write"
             ]
+          },
+          {
+            "firstPartySession": []
           }
         ],
         "summary": "Close the chat of a conversation this grant opened with crew.chat",
@@ -6320,6 +6323,7 @@
           "conversations"
         ],
         "x-crew-available-to": [
+          "owner",
           "app"
         ],
         "x-crew-phase": "1a",

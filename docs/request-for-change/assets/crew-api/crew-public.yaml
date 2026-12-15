@@ -1104,6 +1104,7 @@ paths:
       security:
       - delegatedCredential:
         - chats:write
+      - firstPartySession: []
       parameters:
       - $ref: ./components.yaml#/components/parameters/CrewApiVersion
       - $ref: ./components.yaml#/components/parameters/RequestId
@@ -1155,6 +1156,7 @@ paths:
       x-crew-phase: 1a
       x-crew-status: available
       x-crew-available-to:
+      - owner
       - app
       x-crew-reuses:
       - src/kiro_crew/dashboard/chat_api/slot_lifecycle.py:482 (close_slot)
@@ -1165,7 +1167,8 @@ paths:
         the chat. The conversation stays readable with crew.chat.state archived, and a later turn in it is
         409 chat_archived. 409 response_in_progress while a turn runs in the chat, the owner''s own included;
         the chat is then left open. A conversation without crew.chat, and one of another grant, is 404
-        not_found. Only an app credential calls this: the machine owner closes chats in the dashboard.'
+        not_found. The machine owner is served too, and finds no chat here: only an app opens one with
+        crew.chat, and the owner closes chats in the dashboard.'
   /v1/conversations/{conversation_id}/items:
     get:
       operationId: get_v1_conversations_conversation_id_items

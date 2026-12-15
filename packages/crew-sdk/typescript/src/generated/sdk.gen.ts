@@ -124,11 +124,15 @@ export const updateConversation = <ThrowOnError extends boolean = false>(options
 /**
  * Close the chat of a conversation this grant opened with crew.chat
  *
- * Proposed amendment, 2026-12-15 (chat conversations, (3)): closes the chat of a conversation this grant created with crew.chat, as the close button of its tab does. The owner's History keeps the chat. The conversation stays readable with crew.chat.state archived, and a later turn in it is 409 chat_archived. 409 response_in_progress while a turn runs in the chat, the owner's own included; the chat is then left open. A conversation without crew.chat, and one of another grant, is 404 not_found. Only an app credential calls this: the machine owner closes chats in the dashboard.
+ * Proposed amendment, 2026-12-15 (chat conversations, (3)): closes the chat of a conversation this grant created with crew.chat, as the close button of its tab does. The owner's History keeps the chat. The conversation stays readable with crew.chat.state archived, and a later turn in it is 409 chat_archived. 409 response_in_progress while a turn runs in the chat, the owner's own included; the chat is then left open. A conversation without crew.chat, and one of another grant, is 404 not_found. The machine owner is served too, and finds no chat here: only an app opens one with crew.chat, and the owner closes chats in the dashboard.
  */
 export const archiveConversation = <ThrowOnError extends boolean = false>(options: Options<ArchiveConversationData, ThrowOnError>): RequestResult<ArchiveConversationResponses, ArchiveConversationErrors, ThrowOnError> => (options.client ?? client).post<ArchiveConversationResponses, ArchiveConversationErrors, ThrowOnError>({
     security: [{
             key: 'delegatedCredential',
+            scheme: 'bearer',
+            type: 'http'
+        }, {
+            key: 'firstPartySession',
             scheme: 'bearer',
             type: 'http'
         }],

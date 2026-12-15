@@ -341,12 +341,12 @@ Close the chat of a conversation this grant opened with crew.chat.
 
 | About | This endpoint |
 |---|---|
-| Status | Available now: apps only |
+| Status | Available now: owner and apps |
 | Tier | Public |
 | Stability | preview |
-| Callers the API defines | An app, with a credential that holds the scope `chats:write`. |
+| Callers the API defines | The owner, with the owner's own sign-in. An app, with a credential that holds the scope `chats:write`. |
 
-Proposed amendment, 2026-12-15 (chat conversations, (3)): closes the chat of a conversation this grant created with crew.chat, as the close button of its tab does. The owner's History keeps the chat. The conversation stays readable with crew.chat.state archived, and a later turn in it is 409 chat_archived. 409 response_in_progress while a turn runs in the chat, the owner's own included; the chat is then left open. A conversation without crew.chat, and one of another grant, is 404 not_found. Only an app credential calls this: the machine owner closes chats in the dashboard.
+Proposed amendment, 2026-12-15 (chat conversations, (3)): closes the chat of a conversation this grant created with crew.chat, as the close button of its tab does. The owner's History keeps the chat. The conversation stays readable with crew.chat.state archived, and a later turn in it is 409 chat_archived. 409 response_in_progress while a turn runs in the chat, the owner's own included; the chat is then left open. A conversation without crew.chat, and one of another grant, is 404 not_found. The machine owner is served too, and finds no chat here: only an app opens one with crew.chat, and the owner closes chats in the dashboard.
 
 Path parameters:
 
