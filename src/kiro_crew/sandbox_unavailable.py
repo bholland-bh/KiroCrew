@@ -13,9 +13,11 @@ import logging
 import os
 import re
 import shlex
+import stat
 import sys
 
 from kiro_crew import platform_compat
+from kiro_crew.config.write_provenance import launcher_record as _published_file_record
 from kiro_crew.sandbox_argv import _sandbox_env_scrub_keys, _unset_env_argv
 from kiro_crew.sandbox_delegation import _command_log_label
 from kiro_crew.sandbox_probe import (
@@ -945,6 +947,65 @@ def launcher_exit_line(output: str) -> str | None:
         if line.startswith(LAUNCHER_EXIT_PREFIXES):
             return line
     return None
+
+
+#: The pin's refusal of a changed object of the same kind at a sealed name, up to the
+#: name and after it (``sandbox_launcher_parts.pinned_mounts._pin_mount_path``). A changed
+#: kind goes on ``"saw, and it is not even"`` instead, so it never matches.
+_CHANGED_OCCUPANT_HEAD = "sandbox: BLOCKED -- cannot pin "
+_CHANGED_OCCUPANT_TAIL = (
+    " to mask it: a DIFFERENT object holds that name than the one the pass that "
+    "established it saw, so "
+)
+
+
+def published_config_files() -> dict[str, tuple[int, int]]:
+    """The ``(dev, ino)`` of each published config name that holds a regular file now.
+
+    The names are ``config.write_provenance.PUBLISHED_LEAVES`` under the data home. A
+    caller takes this just before it builds a launch, for :func:`refused_by_config_save`.
+    A name that is absent, unreadable, a link or anything but a regular file is left out.
+    """
+    files: dict[str, tuple[int, int]] = {}
+    for name in _published_file_record()[2]:
+        try:
+            info = os.lstat(name)
+        except OSError:
+            continue
+        if stat.S_ISREG(info.st_mode):
+            files[name] = (info.st_dev, info.st_ino)
+    return files
+
+
+def refused_by_config_save(output: str, seen: dict[str, tuple[int, int]]) -> bool:
+    """Whether a launch was refused only because a config file was saved under its pin.
+
+    The launcher pins each sealed name to the object the spawn's pre-spawn pass saw and
+    refuses when another object holds the name by then. The gateway's own saves are
+    admitted on its publication record (``config.write_provenance``). A save by another
+    process, ``kirocrew config set`` in a terminal, is not, so a spawn whose pass and pin
+    straddle it is refused before anything in it runs, and a fresh pass and launch are
+    the same spawn a moment later.
+
+    True only when the launcher's exit line in *output* is that refusal at one of the
+    published config names, the name held a regular file in *seen*
+    (:func:`published_config_files`, taken before the launch was built), and it holds a
+    different regular file now. A changed kind of entry (a file replaced by a link, or a
+    link by a file) and a name that did not change answer False, so a refusal line a
+    started child printed is taken only when such a save really happened. The launcher
+    is Linux-only, so elsewhere the line can only be a child's and this answers False.
+    """
+    if sys.platform != "linux":
+        return False
+    line = launcher_exit_line(output)
+    if line is None:
+        return False
+    now = published_config_files()
+    return any(
+        line.startswith(f"{_CHANGED_OCCUPANT_HEAD}{name}{_CHANGED_OCCUPANT_TAIL}")
+        and seen.get(name, ident) != ident
+        for name, ident in now.items()
+    )
 
 
 def launcher_refusal(output: str) -> tuple[str, str, str] | None:

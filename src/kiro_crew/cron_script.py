@@ -59,12 +59,14 @@ from kiro_crew.cron_script_grants import (
 )
 from kiro_crew.cron_script_paths import resolve_script_path
 from kiro_crew.cron_script_procs import (
+    _CONFIG_SAVE_REFUSED,
     _abandon_spawn,
     _begin_spawn,
     _drain_after_kill,
     _finish_spawn,
     _kill_proc_group,
     _log_run_timings,
+    _once_more_after_a_config_save,
     _spawn_cancelled,
     _unregister_proc,
 )
@@ -82,6 +84,8 @@ from kiro_crew.sandbox import (
     SandboxUnavailableError,
     cgroup_scope_argv,
     popen_limited,
+    published_config_files,
+    refused_by_config_save,
     run_limited,
     wrap_argv,
 )
@@ -193,6 +197,7 @@ def _script_exit_error(returncode: int, tail: str) -> str:
     return f"{head} The end of its error output:\n{kept}\n\n{_SCRIPT_EXIT_NEXT_STEP}"
 
 
+@_once_more_after_a_config_save
 def run_script_sandboxed(
     script_path: str,
     job_id: str,
@@ -543,6 +548,7 @@ def run_script_sandboxed(
         # The scratch ROOT is masked for every sandboxed process, so this run's
         # own directory is carved back out as a private read-write window.
         cron_scratch = _allocate_cron_scratch(job_id)
+        seen = published_config_files()
         sandboxed_argv, sandbox_cleanup = wrap_argv(
             argv,
             mode=sandbox_mode,
@@ -739,12 +745,15 @@ def run_script_sandboxed(
             # past the kept region (see ``_REDACT_STRADDLE_MARGIN``).
             scrubbed = _scrub_grant_values(stderr.rstrip(), resolved_secret_env)
             tail = redact(_safe_tail_redaction_window(scrubbed, _MAX_SCRIPT_STDERR_TAIL))
-            return {
+            failure = {
                 "status": "error",
                 "error": _script_exit_error(proc.returncode, tail),
                 "exit_code": proc.returncode,
                 **output,
             }
+            if refused_by_config_save(stderr, seen):
+                failure[_CONFIG_SAVE_REFUSED] = True
+            return failure
 
         try:
             parsed = json.loads(_envelope_line(stdout, envelope_tag))
@@ -1149,6 +1158,7 @@ def _no_command_shell_message() -> str:
     )
 
 
+@_once_more_after_a_config_save
 def run_command_sandboxed(
     command: str,
     timeout: int = 300,
@@ -1236,6 +1246,7 @@ def run_command_sandboxed(
             return refused
         argv = _command_argv(shell, command)
         cron_scratch = _allocate_cron_scratch(job_id)
+        seen = published_config_files()
         sandboxed_argv, sandbox_cleanup = wrap_argv(
             argv,
             mode="cc",
@@ -1352,13 +1363,16 @@ def run_command_sandboxed(
             if stderr_text:
                 sections.append(f"stderr:\n{stderr_text}")
             # The streams also travel apart, for the failure alert's layout.
-            return {
+            failed = {
                 "status": "error",
                 "output": "\n\n".join(s for s in sections if s),
                 "exit_code": proc.returncode,
                 "stdout": stdout_text,
                 "stderr": stderr_text,
             }
+            if refused_by_config_save(stderr_out, seen):
+                failed[_CONFIG_SAVE_REFUSED] = True
+            return failed
         return {"status": "ok", "output": output, "exit_code": 0}
     except SandboxUnavailableError as exc:
         return {
@@ -1504,6 +1518,7 @@ if TYPE_CHECKING:  # the names an owner serves, for type checkers and IDEs
     from kiro_crew.cron_script_procs import (  # noqa: F401
         _CANCELLED_PROC_JOBS,
         _KILL_ESCALATION_GRACE_SECS,
+        _P,
         _PROCS_LOCK,
         _RUN_MARKS,
         _RUNNING_PROCS,
