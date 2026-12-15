@@ -19,9 +19,7 @@ the exception there: every approval mode (a YOLO, an ``auto`` mode, a Trust
 whoever set it) and the Trust and YOLO sweeps answer it
 as they answer any other request (:func:`held_past_trust`), while a rule that is no
 mode (a hook rule, a grant, a source's or a spawn rule, a default approval) leaves
-it to a person and a surface with no approver refuses it. A path that reads
-the organisation's ``ask`` through ``web_ask_rule`` itself asks only
-:func:`plan_handoff` here, so the AWS source does not reach it.
+it to a person and a surface with no approver refuses it.
 
 :func:`needs_person` and :func:`held_phrases` are coroutines because the AWS
 source resolves an identity for the card, off the event loop, the first time it
@@ -51,8 +49,7 @@ PLAN_HELD_PHRASE = "this request hands a Kiro Workflows run its plan"
 def plan_handoff(event: Any) -> str:
     """:data:`PLAN_TERM` when *event* is a Kiro Agent workflow plan handoff, else ``""``.
 
-    The plan source alone, told by the request's tool id, for a path that asks
-    for no other source here.
+    The plan source alone, told by the request's tool id.
     """
     return PLAN_TERM if needs_a_person(event) else ""
 

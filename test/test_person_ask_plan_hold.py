@@ -4,11 +4,11 @@ A Kiro Agent workflow plan handoff is one of the calls only a person may approve
 (``person_ask.PLAN_TERM``), so it passes no auto-approve rule on any approval
 ladder; a live YOLO or a Trust grant answers it (``person_ask.held_past_trust``).
 :data:`_LADDERS` lists every module that asks ``person_ask`` for all its
-sources, :data:`_PLAN_ONLY` the ones that read an organisation's ``ask`` through
-``web_ask_rule`` themselves and ask ``person_ask.plan_handoff`` for the plan alone,
-and :data:`_OWN_HOLD` the ones that hold a plan on their own path. A new module
-that reads one of the holds fails here until it is listed, and each entry names the
-test that drives a plan handoff through it.
+sources, :data:`_WEB_ASK_ONLY` the ones no plan reaches, which read only an
+organisation's ``ask`` through ``web_ask_rule``, and :data:`_OWN_HOLD` the ones
+that hold a plan on their own path. A new module that reads one of the holds fails
+here until it is listed, and each ladder names the test that drives a plan handoff
+through it.
 """
 
 from __future__ import annotations
@@ -57,20 +57,10 @@ _LADDERS: dict[str, tuple[str, ...]] = {
     ),
 }
 
-#: Paths that read an organisation's ``ask`` through ``web_ask_rule`` and ask
-#: ``person_ask.plan_handoff`` for the plan alone, so the AWS source does not reach
-#: them, with the tests that drive a plan handoff through them.
-_PLAN_ONLY: dict[str, tuple[str, ...]] = {
-    "dashboard/handlers/hooks.py": (
-        "test_webhook_permission_requests.py::test_a_kas_plan_handoff_is_refused_by_a_webhook_turn",
-    ),
-    "task_planner.py": (
-        "test_task_planner_decompose_gate.py::test_a_kas_plan_handoff_is_refused_during_decomposition",
-    ),
-    "eval/runner.py": (
-        "test_eval_subagent_deny_notice.py::test_a_kas_plan_handoff_steers_the_surface_cause",
-    ),
-}
+#: Webhook turns, task decomposition and eval runs read an organisation's ``ask``
+#: through ``web_ask_rule`` alone. No plan reaches them: only a dashboard chat starts
+#: with Kiro Agent's workflow tools (``kas_workflows.chat.wants_workflows``).
+_WEB_ASK_ONLY = frozenset({"dashboard/handlers/hooks.py", "task_planner.py", "eval/runner.py"})
 
 #: Ladders that hold a plan handoff on their own path, with the tests that drive a
 #: plan handoff through them.
@@ -166,11 +156,11 @@ def _test_exists(ref: str) -> bool:
     )
 
 
-_ALL = {**_LADDERS, **_PLAN_ONLY, **_OWN_HOLD}
+_ALL = {**_LADDERS, **_OWN_HOLD}
 
 
 def test_every_module_that_reads_a_person_only_hold_is_listed():
-    assert set(_ladder_reads()) == set(_ALL)
+    assert set(_ladder_reads()) == set(_ALL) | _WEB_ASK_ONLY
 
 
 @pytest.mark.parametrize("ladder", sorted(_LADDERS))
@@ -180,12 +170,10 @@ def test_a_listed_ladder_asks_person_ask_for_every_source(ladder):
     assert not any(owner in ("web_ask_rule", "chat") for owner, _ in reads), reads
 
 
-@pytest.mark.parametrize("ladder", sorted(_PLAN_ONLY))
-def test_a_plan_only_path_asks_person_ask_for_the_plan_alone(ladder):
-    reads = _ladder_reads()[ladder]
-    assert ("person_ask", "plan_handoff") in reads, reads
-    assert any(owner == "web_ask_rule" for owner, _ in reads), reads
-    assert not reads & {("person_ask", "needs_person"), ("person_ask", "held_phrases")}, reads
+@pytest.mark.parametrize("path", sorted(_WEB_ASK_ONLY))
+def test_a_path_no_plan_reaches_reads_only_the_web_ask(path):
+    reads = _ladder_reads()[path]
+    assert reads and all(owner == "web_ask_rule" for owner, _ in reads), reads
 
 
 @pytest.mark.parametrize("ladder", sorted(_ALL))

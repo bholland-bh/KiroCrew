@@ -695,11 +695,11 @@ in an oss build). One fetch is the Kiro control plane's
   read it through `kiro_crew.person_ask`, which also holds a Kiro Agent workflow plan
   handoff for a person, in every build, past every rule that is not an approval
   mode: a YOLO, an `auto` mode or a Trust, whoever set it, answers it as it answers
-  any other request (`person_ask.held_past_trust`), with three exceptions: the
-  dashboard chat turn asks for a plan like any other request, a workflow step's gate holds it in the
-  router, and the webhook turn, the eval runner and task decomposition read
-  `kiro_crew.web_ask_rule` directly and ask `person_ask.plan_handoff` for the plan
-  alone. A rule on a meta-capability
+  any other request (`person_ask.held_past_trust`), with two exceptions: the
+  dashboard chat turn asks for a plan like any other request, and a workflow step's gate holds it in the
+  router. The webhook turn, the eval runner and task decomposition read
+  `kiro_crew.web_ask_rule` directly; no plan reaches them, because only a dashboard
+  chat starts with Kiro Agent's workflow tools. A rule on a meta-capability
   (`all`, `builtin`, `filesystem`) reaches the managed capabilities beneath it in
   `acp/kas_permissions.py` `META_CAPABILITY_EXPANSION`; a deny on `all` reaches
   every managed capability, the stricter reading. An
