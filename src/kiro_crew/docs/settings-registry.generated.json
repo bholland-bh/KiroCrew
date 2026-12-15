@@ -1925,6 +1925,14 @@
       "guidable": true
     },
     {
+      "id": "developer.channel-servers-slack-v2",
+      "label": "Channel servers (Slack v2)",
+      "tab": "developer",
+      "route": "/settings/developer/feature-previews?highlight=developer.channel-servers-slack-v2",
+      "hint": "Gives each bot you set up for Slack v2 its own Slack chat tools and messages. Off, the built-in Slack works as before.",
+      "guidable": true
+    },
+    {
       "id": "developer.chat-on-a-crew",
       "label": "Chat on a crew",
       "tab": "developer",

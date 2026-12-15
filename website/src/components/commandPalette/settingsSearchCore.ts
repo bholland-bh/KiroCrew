@@ -125,6 +125,7 @@ export const DECISIONS_SETTING_IDS: ReadonlySet<string> = new Set([
  */
 export const PREVIEW_FLAG_SETTING_IDS: ReadonlySet<string> = new Set([
   'developer.artifact-deploy',
+  'developer.channel-servers-slack-v2',
   'developer.webhooks',
   'developer.explore',
   'developer.mcp-sign-in-by-kiro-crew',
