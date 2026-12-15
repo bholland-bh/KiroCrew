@@ -77,9 +77,9 @@ class _GateMixin(ManagerComponent):
     # one defined in this class body, and a member without the suffix runs on its
     # owner's globals.
     #
-    # The execution a spawn runs under (store, identity, template, app):
-    # ``gate_execution``.
+    # The execution and agent a spawn runs under: ``gate_execution``.
     resolve_spawn_execution = _gate_execution.resolve_spawn_execution
+    resolve_spawn_agent = _gate_execution.resolve_spawn_agent
 
     def spawn_impl(
         self,
@@ -540,7 +540,7 @@ class _GateMixin(ManagerComponent):
 
         # Capture the immutable parent/continuation before queueing or awaiting.
         try:
-            execution = self.resolve_spawn_execution(
+            agent, execution = self.resolve_spawn_agent(
                 parent_session_key=parent_session_key,
                 agent=agent,
                 conversation_key=conversation_key,

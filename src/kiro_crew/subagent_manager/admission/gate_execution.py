@@ -124,3 +124,32 @@ def resolve_spawn_execution(
     if execution.app != app:
         execution = replace(execution, app=app)
     return execution
+
+
+def resolve_spawn_agent(
+    self: _GateMixin, *, agent="", conversation_key="", **kwargs
+) -> tuple[str, ExecutionContext]:
+    """The agent a spawn names and the execution it runs under.
+
+    A Bot's worker runs on a spec in the crewmate folder, which the agent roster does
+    not list, so an omitted agent reaches it by its execution and not by its name.
+    Naming that same worker is the omitted spawn: the name is dropped and the omitted
+    spawn's execution is used. A name the omitted spawn does not resolve to, from this
+    caller, is kept and checked against the roster as any other name is.
+
+    An app spawn keeps its name: an app may run only agents it owns, and that check
+    applies to a named agent, so dropping the name would skip it.
+    """
+    from kiro_crew.mate_worker import MATE_WORKER_AGENT, is_own_worker_execution
+
+    if agent == MATE_WORKER_AGENT and not conversation_key and not kwargs.get("app"):
+        try:
+            omitted = resolve_spawn_execution(self, **kwargs)
+        except (OSError, ValueError):
+            omitted = None
+        if omitted is not None and not omitted.app and is_own_worker_execution(omitted):
+            return "", omitted
+    execution = resolve_spawn_execution(
+        self, agent=agent, conversation_key=conversation_key, **kwargs
+    )
+    return agent, execution

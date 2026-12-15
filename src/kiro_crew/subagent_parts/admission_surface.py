@@ -596,7 +596,7 @@ async def _spawn_async_start(
                     if template
                     else (template, (), ())
                 )
-            execution = self._admission.resolve_spawn_execution(
+            kwargs["agent"], execution = self._admission.resolve_spawn_agent(
                 parent_session_key=parent,
                 conversation_key=conversation,
                 agent=kwargs.get("agent", ""),

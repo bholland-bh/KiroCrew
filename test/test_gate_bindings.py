@@ -75,6 +75,11 @@ _MEMBERS: dict[str, tuple[str, str, str]] = {
         " -> 'ExecutionContext'",
         "gate_execution",
     ),
+    "resolve_spawn_agent": (
+        "function",
+        "(self, *, agent='', conversation_key='', **kwargs) -> 'tuple[str, ExecutionContext]'",
+        "gate_execution",
+    ),
     "spawn_impl": ("function", "<kept>", "gate"),
     "_memory_pressure_hold_impl": (
         "function",
