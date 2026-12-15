@@ -85,7 +85,6 @@ from kiro_crew.history_consolidation_span import (
 )
 from kiro_crew.lesson_validation import LESSON_APPLIES_INSTRUCTION
 from kiro_crew.llm_helpers import ToolApprovalPolicy, background_turn
-from kiro_crew.usage_limit_pause import hold_in_force, limit_reset_at, note_hold
 from kiro_crew.vector_memory_constants import (
     _MAX_CONSOLIDATION_SEMANTIC_VALUE_CHARS,
     _MAX_EPISODIC_PER_CONSOLIDATION,
@@ -1811,7 +1810,9 @@ async def _call_llm(
     if not self._sessions:
         self._logger.warning("LLM consolidation skipped — no session manager")
         raise _ConsolidationNotDispatched("no session manager")
-    if hold_in_force():  # a spent usage limit: nothing goes out before its reset
+    from kiro_crew import usage_limit_pause as _ulp  # lazy: not a facade name
+
+    if _ulp.hold_in_force():  # a spent usage limit: nothing goes out before its reset
         raise _ConsolidationNotDispatched("usage limit spent until its reset")
 
     # Timing instrumentation measures both dedicated-session acquisition and
@@ -1920,8 +1921,8 @@ async def _call_llm(
                 getattr(exc, "usage_limit", None) is True or getattr(exc, "throttle", None) is True
             )
             if refused_for_quota and not reply:
-                if (reset_at := limit_reset_at(exc)) is not None:
-                    note_hold(reset_at)
+                if (reset_at := _ulp.limit_reset_at(exc)) is not None:
+                    _ulp.note_hold(reset_at)
                 self._logger.warning(
                     "LLM consolidation turn refused by the provider's quota or rate "
                     "limit after %.1fs",

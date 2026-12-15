@@ -607,11 +607,14 @@ export function FeaturePreviewsSection() {
             hint={i18nT('pages.developer.featurePreviewsTab.usage_limit_windows_desc')}
             checked={usageLimitWindows}
             onChange={v => setPreviewFlag(PREVIEW_USAGE_LIMIT_WINDOWS, v)}
+          />
+        )}
         {/* Pause agent work until your usage limit resets (`usage_limit_pause`): a gateway switch
             (`usage_limit_pause.usage_limit_pause_on`). NO ingress button: the wait shows
             on the sub-agent's row, the job's tab and one notice. */}
         {!previewsOff && (
           <SettingsToggle
+            /* no-config-key: a preview flag, synced to the gateway by previewFlags.ts */
             label={i18nT('pages.developer.featurePreviewsTab.usage_limit_pause')}
             hint={i18nT('pages.developer.featurePreviewsTab.usage_limit_pause_desc')}
             checked={usageLimitPause}

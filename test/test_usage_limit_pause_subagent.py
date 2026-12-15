@@ -130,16 +130,17 @@ async def test_without_the_rule_the_run_fails_on_its_first_call(monkeypatch, mes
 
 
 def _park_args(**overrides: Any) -> dict[str, Any]:
+    coordinator = overrides.pop("coordinator", object())
     manager = MagicMock()
     manager._shutting_down = False
     manager._yield_for_dependency = AsyncMock(return_value=True)
+    manager.dependency_coordinator_async = AsyncMock(return_value=coordinator)
     args: dict[str, Any] = dict(
-        manager=manager,
-        info=MagicMock(id="run-1"),
+        run=MagicMock(_manager=manager),
+        info=MagicMock(id="run-1", tool_count=0),
         exc=_limit_error(),
-        coordinator=object(),
         client=MagicMock(),
-        active=False,
+        output="",
         full_message="the prompt",
     )
     args.update(overrides)
@@ -153,7 +154,7 @@ async def test_failover_wins_over_the_wait(monkeypatch):
     with patch("kiro_crew.acp_failover_chain.runtime_hop_verdict", return_value="usage_limit"):
         with pytest.raises(AcpError):
             await resend_after_usage_limit(*args.values())
-    args["manager"]._yield_for_dependency.assert_not_awaited()
+    args["run"]._manager._yield_for_dependency.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -161,10 +162,10 @@ async def test_a_run_with_output_sends_the_continuation(monkeypatch):
     from kiro_crew.subagent import _TRANSIENT_CONTINUE_MSG
 
     _preview(monkeypatch, True)
-    args = _park_args(active=True)
+    args = _park_args(output="some text")
     with patch("kiro_crew.acp_failover_chain.runtime_hop_verdict", return_value=None):
         assert await resend_after_usage_limit(*args.values()) == _TRANSIENT_CONTINUE_MSG
-    signal = args["manager"]._yield_for_dependency.await_args.args[1]
+    signal = args["run"]._manager._yield_for_dependency.await_args.args[1]
     assert signal.dependency_scope == SCOPE and not signal.terminal
 
 
@@ -176,7 +177,7 @@ async def test_anything_else_is_raised_again(monkeypatch, coordinator):
     args = _park_args(exc=exc, coordinator=coordinator)
     with pytest.raises(AcpError):
         await resend_after_usage_limit(*args.values())
-    args["manager"]._yield_for_dependency.assert_not_awaited()
+    args["run"]._manager._yield_for_dependency.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -191,7 +192,7 @@ async def test_parking_moves_both_execution_deadlines_out(monkeypatch):
     _preview(monkeypatch, True)
     exc = _limit_error()
     wait = exc.usage_limit_reset_at - time.time()
-    info = MagicMock(id="run-1")
+    info = MagicMock(id="run-1", tool_count=0)
     info.timeout_secs = 10_800
     args = _park_args(info=info, exc=exc)
     with patch("kiro_crew.acp_failover_chain.runtime_hop_verdict", return_value=None):

@@ -35,20 +35,21 @@ def _extend_execution_deadline(info: Any, wait_secs: float) -> None:
 
 
 async def resend_after_usage_limit(
-    manager: Any,
+    run: Any,
     info: Any,
     exc: Exception,
-    coordinator: Any,
     client: Any,
-    active: bool,
+    output: object,
     full_message: str,
 ) -> str:
     """Park *info* on the usage-limit scope until the reset; the message to send once woken.
 
-    Raises *exc* when the run does not wait: no coordinator, the error is no spent
+    *run* is the turn loop's coordinator (``run._manager`` is the manager); *output*
+    is truthy when the turn already streamed text or ran a turn. Raises *exc* when
+    the run does not wait: no dependency coordinator, the error is no spent
     limit with a reset (or the preview is off), the operator's ``agent.acp_failover``
     chain moves this run to another backend (failover wins over the wait), or the
-    coordinator could not hold the run. After *active* output the woken run sends the
+    coordinator could not hold the run. After any output the woken run sends the
     continuation the turn loop sends after a transient error; with none it drops the refused prompt and sends *full_message*
     again, as the dependency wait in the turn loop does.
     """
@@ -58,6 +59,8 @@ async def resend_after_usage_limit(
     from kiro_crew.taskq.dependency import KIND_QUOTA_EXHAUSTED, classify_exception
     from kiro_crew.usage_limit_pause import note_hold
 
+    manager = run._manager
+    coordinator = await manager.dependency_coordinator_async()
     if coordinator is None:
         raise exc
     signal = classify_exception(exc)
@@ -70,7 +73,7 @@ async def resend_after_usage_limit(
         _extend_execution_deadline(info, signal.retry_at - time.time())
     if await manager._yield_for_dependency(info, signal) is not True:
         raise exc
-    if active:
+    if output or info.tool_count > 0:
         return _TRANSIENT_CONTINUE_MSG
     await _discard_failed_prompt(client, f"Subagent {info.id}")
     return full_message
