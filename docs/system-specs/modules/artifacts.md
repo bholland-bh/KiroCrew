@@ -2763,6 +2763,18 @@ out, so a tab still running a script from before the stamp existed never shows o
 as a person's nor submits one. A reply in a thread whose root is an app's is left
 out with it, so it never reads as an open thread of its own.
 
+**Owner reads on the Crew API.** `GET /v1/crew/owner/artifacts`,
+`GET /v1/crew/owner/artifacts/{artifact_id}/versions` and
+`GET /v1/crew/owner/artifacts/{artifact_id}/comments`
+(`dashboard/crew_api_owner_artifacts.py`) serve the handlers of `GET /api/artifacts`,
+`GET /api/artifacts/{slug}/versions` and `GET /api/artifacts/{slug}/comments`, with
+the request's own query string and the path's `artifact_id` as the twin's `slug`, so a
+success body is the twin's body: every kind, the origin session, folder and pin fields,
+the same redaction, and the comments read's fetch-on-view merge of a published
+artifact's provider comments. They serve the machine owner alone: `owner_route`
+refuses an app credential, and `_host_owner_refusal` refuses a Shared Crew teammate,
+each 403 `owner_only` before the store is read (`test_crew_api_owner_artifacts.py`).
+
 **Forwarding filter.** `GET /api/artifacts/{slug}/comments?exclude_resolved=1`
 (or `=true`) drops resolved threads at thread-root granularity: a reply inherits
 its root's status (`filter_comments_for_forward` in `artifact_store/comments.py`).

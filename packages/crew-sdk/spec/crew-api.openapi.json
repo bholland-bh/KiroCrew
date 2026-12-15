@@ -5275,6 +5275,184 @@
           "expired"
         ]
       },
+      "OwnerArtifactComment": {
+        "additionalProperties": true,
+        "description": "One comment. The fields are the ones GET /api/artifacts/{slug}/comments returns today.",
+        "properties": {
+          "anchor": {
+            "additionalProperties": true,
+            "description": "The quoted span the comment is anchored to; left out when it has none.",
+            "type": "object"
+          },
+          "anchor_orphaned": {
+            "type": "boolean"
+          },
+          "author": {
+            "type": "string"
+          },
+          "body": {
+            "description": "Redacted on the way out, as GET /api/artifacts/{slug}/comments does.",
+            "type": "string"
+          },
+          "created_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "from_app": {
+            "description": "An app wrote it through the Crew API.",
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "is_agent": {
+            "type": "boolean"
+          },
+          "origin": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "parent_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scope": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "sync_state": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "thread_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "body",
+          "status"
+        ],
+        "type": "object"
+      },
+      "OwnerArtifactComments": {
+        "description": "An artifact's comments as GET /api/artifacts/{slug}/comments lists them.",
+        "properties": {
+          "comments": {
+            "items": {
+              "$ref": "#/components/schemas/OwnerArtifactComment"
+            },
+            "type": "array"
+          },
+          "remote_sync_error": {
+            "description": "Why the provider's comments could not be fetched; null when they were, or when the artifact is not published.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "comments"
+        ],
+        "type": "object"
+      },
+      "OwnerArtifactLibrary": {
+        "description": "The artifact library as GET /api/artifacts lists it (GET /v1/crew/owner/artifacts, which wraps it).",
+        "properties": {
+          "artifacts": {
+            "description": "Field names follow what GET /api/artifacts returns today; the wrapper does not change the shape.",
+            "items": {
+              "$ref": "#/components/schemas/OwnerArtifactRow"
+            },
+            "type": "array"
+          },
+          "output_cap": {
+            "description": "How many widgets a chat registers on its own before the oldest unpinned ones are pruned.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "artifacts"
+        ],
+        "type": "object"
+      },
+      "OwnerArtifactRow": {
+        "additionalProperties": true,
+        "description": "One library row. The fields are the ones GET /api/artifacts returns today; the Owner tier is experimental, so fields can be added later.",
+        "properties": {
+          "folder_id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "pinned": {
+            "type": "boolean"
+          },
+          "session_key": {
+            "description": "The chat session that made it; empty for none.",
+            "type": "string"
+          },
+          "session_title": {
+            "description": "That session's title, redacted; left out when it has none.",
+            "type": "string"
+          },
+          "slug": {
+            "description": "The artifact's id on every Owner artifact route.",
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "slug",
+          "kind"
+        ],
+        "type": "object"
+      },
+      "OwnerArtifactVersions": {
+        "description": "The version numbers an artifact keeps, oldest first (GET /api/artifacts/{slug}/versions).",
+        "properties": {
+          "slug": {
+            "type": "string"
+          },
+          "versions": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "slug",
+          "versions"
+        ],
+        "type": "object"
+      },
       "Quota": {
         "description": "This grant's quota and usage.",
         "properties": {
@@ -5733,7 +5911,7 @@
     }
   },
   "info": {
-    "description": "The 46 Crew API operations the gateway serves today. Built from docs/request-for-change/assets/crew-api/ by packages/crew-sdk/tools/build_spec.py; do not edit.",
+    "description": "The 49 Crew API operations the gateway serves today. Built from docs/request-for-change/assets/crew-api/ by packages/crew-sdk/tools/build_spec.py; do not edit.",
     "license": {
       "identifier": "Apache-2.0",
       "name": "Apache-2.0"
@@ -9482,6 +9660,336 @@
         "x-crew-spec-operation-id": "post_v1_crew_owner_approvals_approval_id_decision",
         "x-crew-status": "available",
         "x-crew-tier": "owner"
+      }
+    },
+    "/v1/crew/owner/artifacts": {
+      "get": {
+        "description": "Proposed amendment, 2026-12-15. The artifact library as the owner's dashboard lists it: every kind, with each artifact's origin session and its title, its folder, its pin and its linked file. It returns the same body as GET /api/artifacts, from the same handler, for the same query parameters. The Public GET /v1/crew/artifacts is the cut-down view apps get: only the contract's kinds and only what the grant created. Text a person or an agent wrote passes the gateway's redaction, as on GET /api/artifacts. The host owner's credential is required; authenticated remote access is allowed. Shared Crew teammates, app tokens and loopback internal callers receive 403 owner_only.",
+        "operationId": "listOwnerArtifacts",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CrewApiVersion"
+          },
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "description": "Only artifacts that carry this tag.",
+            "in": "query",
+            "name": "tag",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only artifacts of this kind.",
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A text to find in the name; with content=1, also in the tags and the content. Cut to its length cap.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "1 to match q against the tags and the content as well.",
+            "in": "query",
+            "name": "content",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "1 to add a short text snippet to each row.",
+            "in": "query",
+            "name": "snippet",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only artifacts saved from this source.",
+            "in": "query",
+            "name": "source",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only the artifact linked to this file.",
+            "in": "query",
+            "name": "source_path",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only artifacts in this folder id; present and empty means the ones in no folder.",
+            "in": "query",
+            "name": "folder",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only artifacts this chat session made.",
+            "in": "query",
+            "name": "session",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only artifacts this chat session made, read, changed or reverted.",
+            "in": "query",
+            "name": "touched_by",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only artifacts that the chats filed in this sidebar folder, or in the folders under it, touched.",
+            "in": "query",
+            "name": "chat_folder",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "1 for pinned artifacts only, 0 for unpinned only.",
+            "in": "query",
+            "name": "pinned",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerArtifactLibrary"
+                }
+              }
+            },
+            "description": "One row per artifact",
+            "headers": {
+              "Crew-API-Version": {
+                "$ref": "#/components/headers/Crew-API-Version"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/OwnerUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/OwnerForbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalErrorNoQuota"
+          }
+        },
+        "security": [
+          {
+            "firstPartySession": []
+          }
+        ],
+        "summary": "Artifact library (the full list, Owner view)",
+        "tags": [
+          "artifacts"
+        ],
+        "x-crew-available-to": "owner",
+        "x-crew-phase": "1b",
+        "x-crew-scope": "instance:manage",
+        "x-crew-spec-operation-id": "get_v1_crew_owner_artifacts",
+        "x-crew-stability": "experimental",
+        "x-crew-status": "available",
+        "x-crew-tier": "owner",
+        "x-crew-wraps": "GET /api/artifacts"
+      }
+    },
+    "/v1/crew/owner/artifacts/{artifact_id}/comments": {
+      "get": {
+        "description": "Proposed amendment, 2026-12-15. Every comment on an artifact as the owner's dashboard lists it, with its anchor, thread, scope, origin, sync state and author. It returns the same body as GET /api/artifacts/{slug}/comments, from the same handler, for the same query parameters; the author, the text and the anchor text pass the gateway's redaction, as there. For an artifact published to a provider that serves comments, the read first fetches the provider's comments and merges them into the local copy, as GET /api/artifacts/{slug}/comments does; a failed fetch is named in remote_sync_error and the local comments are still listed. A malformed id is 400 and an id no artifact has is 404. The host owner's credential is required; authenticated remote access is allowed. Shared Crew teammates, app tokens and loopback internal callers receive 403 owner_only.",
+        "operationId": "listOwnerArtifactComments",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CrewApiVersion"
+          },
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "description": "The artifact's slug, the id GET /v1/crew/owner/artifacts lists.",
+            "in": "path",
+            "name": "artifact_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "1 to list the comments apps wrote too, each marked from_app; without it they are left out.",
+            "in": "query",
+            "name": "include_app_comments",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "1 to leave out resolved threads.",
+            "in": "query",
+            "name": "exclude_resolved",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerArtifactComments"
+                }
+              }
+            },
+            "description": "The comments",
+            "headers": {
+              "Crew-API-Version": {
+                "$ref": "#/components/headers/Crew-API-Version"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequestNoQuota"
+          },
+          "401": {
+            "$ref": "#/components/responses/OwnerUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/OwnerForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFoundNoQuota"
+          }
+        },
+        "security": [
+          {
+            "firstPartySession": []
+          }
+        ],
+        "summary": "An artifact's comments (Owner view)",
+        "tags": [
+          "artifacts"
+        ],
+        "x-crew-available-to": "owner",
+        "x-crew-phase": "1b",
+        "x-crew-scope": "instance:manage",
+        "x-crew-spec-operation-id": "get_v1_crew_owner_artifacts_artifact_id_comments",
+        "x-crew-stability": "experimental",
+        "x-crew-status": "available",
+        "x-crew-tier": "owner",
+        "x-crew-wraps": "GET /api/artifacts/{slug}/comments"
+      }
+    },
+    "/v1/crew/owner/artifacts/{artifact_id}/versions": {
+      "get": {
+        "description": "Proposed amendment, 2026-12-15. Every version number an artifact of any kind keeps, in one answer with no paging. It returns the same body as GET /api/artifacts/{slug}/versions, from the same handler. A malformed id is 400 and an id no artifact has is 404. The host owner's credential is required; authenticated remote access is allowed. Shared Crew teammates, app tokens and loopback internal callers receive 403 owner_only.",
+        "operationId": "listOwnerArtifactVersions",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CrewApiVersion"
+          },
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "description": "The artifact's slug, the id GET /v1/crew/owner/artifacts lists.",
+            "in": "path",
+            "name": "artifact_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerArtifactVersions"
+                }
+              }
+            },
+            "description": "The version numbers the artifact keeps",
+            "headers": {
+              "Crew-API-Version": {
+                "$ref": "#/components/headers/Crew-API-Version"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequestNoQuota"
+          },
+          "401": {
+            "$ref": "#/components/responses/OwnerUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/OwnerForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFoundNoQuota"
+          }
+        },
+        "security": [
+          {
+            "firstPartySession": []
+          }
+        ],
+        "summary": "An artifact's versions (Owner view)",
+        "tags": [
+          "artifacts"
+        ],
+        "x-crew-available-to": "owner",
+        "x-crew-phase": "1b",
+        "x-crew-scope": "instance:manage",
+        "x-crew-spec-operation-id": "get_v1_crew_owner_artifacts_artifact_id_versions",
+        "x-crew-stability": "experimental",
+        "x-crew-status": "available",
+        "x-crew-tier": "owner",
+        "x-crew-wraps": "GET /api/artifacts/{slug}/versions"
       }
     },
     "/v1/crew/owner/bots": {

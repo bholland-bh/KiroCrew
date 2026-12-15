@@ -1057,6 +1057,110 @@ async def decide_owner_approval(
     return result
 
 
+async def list_owner_artifacts(
+    t: AsyncTransport,
+    *,
+    crew_api_version: str | None = None,
+    x_request_id: str | None = None,
+    tag: str | None = None,
+    kind: str | None = None,
+    q: str | None = None,
+    content: str | None = None,
+    snippet: str | None = None,
+    source: str | None = None,
+    source_path: str | None = None,
+    folder: str | None = None,
+    session: str | None = None,
+    touched_by: str | None = None,
+    chat_folder: str | None = None,
+    pinned: str | None = None,
+) -> m.OwnerArtifactLibrary:
+    """Artifact library (the full list, Owner view)
+
+    Proposed amendment, 2026-12-15. The artifact library as the owner's dashboard lists it: every kind, with each artifact's origin session and its title, its folder, its pin and its linked file. It returns the same body as GET /api/artifacts, from the same handler, for the same query parameters. The Public GET /v1/crew/artifacts is the cut-down view apps get: only the contract's kinds and only what the grant created. Text a person or an agent wrote passes the gateway's redaction, as on GET /api/artifacts. The host owner's credential is required; authenticated remote access is allowed. Shared Crew teammates, app tokens and loopback internal callers receive 403 owner_only.
+    """
+    result: m.OwnerArtifactLibrary = await t.call(
+        "GET",
+        "/v1/crew/owner/artifacts",
+        path_params={},
+        query={
+            "tag": tag,
+            "kind": kind,
+            "q": q,
+            "content": content,
+            "snippet": snippet,
+            "source": source,
+            "source_path": source_path,
+            "folder": folder,
+            "session": session,
+            "touched_by": touched_by,
+            "chat_folder": chat_folder,
+            "pinned": pinned,
+        },
+        headers={"Crew-API-Version": crew_api_version, "X-Request-Id": x_request_id},
+        body=None,
+        body_kind=None,
+        auth=["bearer"],
+        ok={200: m.OwnerArtifactLibrary},
+        errors={401: m.Error, 403: m.Error, 500: m.Error},
+    )
+    return result
+
+
+async def list_owner_artifact_comments(
+    t: AsyncTransport,
+    artifact_id: str,
+    *,
+    crew_api_version: str | None = None,
+    x_request_id: str | None = None,
+    include_app_comments: str | None = None,
+    exclude_resolved: str | None = None,
+) -> m.OwnerArtifactComments:
+    """An artifact's comments (Owner view)
+
+    Proposed amendment, 2026-12-15. Every comment on an artifact as the owner's dashboard lists it, with its anchor, thread, scope, origin, sync state and author. It returns the same body as GET /api/artifacts/{slug}/comments, from the same handler, for the same query parameters; the author, the text and the anchor text pass the gateway's redaction, as there. For an artifact published to a provider that serves comments, the read first fetches the provider's comments and merges them into the local copy, as GET /api/artifacts/{slug}/comments does; a failed fetch is named in remote_sync_error and the local comments are still listed. A malformed id is 400 and an id no artifact has is 404. The host owner's credential is required; authenticated remote access is allowed. Shared Crew teammates, app tokens and loopback internal callers receive 403 owner_only.
+    """
+    result: m.OwnerArtifactComments = await t.call(
+        "GET",
+        "/v1/crew/owner/artifacts/{artifact_id}/comments",
+        path_params={"artifact_id": artifact_id},
+        query={"include_app_comments": include_app_comments, "exclude_resolved": exclude_resolved},
+        headers={"Crew-API-Version": crew_api_version, "X-Request-Id": x_request_id},
+        body=None,
+        body_kind=None,
+        auth=["bearer"],
+        ok={200: m.OwnerArtifactComments},
+        errors={400: m.Error, 401: m.Error, 403: m.Error, 404: m.Error},
+    )
+    return result
+
+
+async def list_owner_artifact_versions(
+    t: AsyncTransport,
+    artifact_id: str,
+    *,
+    crew_api_version: str | None = None,
+    x_request_id: str | None = None,
+) -> m.OwnerArtifactVersions:
+    """An artifact's versions (Owner view)
+
+    Proposed amendment, 2026-12-15. Every version number an artifact of any kind keeps, in one answer with no paging. It returns the same body as GET /api/artifacts/{slug}/versions, from the same handler. A malformed id is 400 and an id no artifact has is 404. The host owner's credential is required; authenticated remote access is allowed. Shared Crew teammates, app tokens and loopback internal callers receive 403 owner_only.
+    """
+    result: m.OwnerArtifactVersions = await t.call(
+        "GET",
+        "/v1/crew/owner/artifacts/{artifact_id}/versions",
+        path_params={"artifact_id": artifact_id},
+        query={},
+        headers={"Crew-API-Version": crew_api_version, "X-Request-Id": x_request_id},
+        body=None,
+        body_kind=None,
+        auth=["bearer"],
+        ok={200: m.OwnerArtifactVersions},
+        errors={400: m.Error, 401: m.Error, 403: m.Error, 404: m.Error},
+    )
+    return result
+
+
 async def list_owner_bots(
     t: AsyncTransport, *, crew_api_version: str | None = None, x_request_id: str | None = None
 ) -> m.BotRoster:

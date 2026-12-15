@@ -2,7 +2,7 @@
 
 import { client } from './client.gen.js';
 import { type Client, type ClientMeta, type Options as Options2, type RequestResult, type TDataShape, urlSearchParamsBodySerializer } from './client/index.js';
-import type { CancelResponseData, CancelResponseErrors, CancelResponseResponses, CreateArtifactCommentData, CreateArtifactCommentErrors, CreateArtifactCommentResponses, CreateArtifactData, CreateArtifactErrors, CreateArtifactResponses, CreateBotWakeData, CreateBotWakeErrors, CreateBotWakeResponses, CreateConversationData, CreateConversationErrors, CreateConversationResponses, CreateEntryTokenData, CreateEntryTokenErrors, CreateEntryTokenResponses, CreateNotificationData, CreateNotificationErrors, CreateNotificationResponses, CreateOwnerEntryGrantData, CreateOwnerEntryGrantErrors, CreateOwnerEntryGrantResponses, CreateResponseData, CreateResponseErrors, CreateResponseResponses, DecideOwnerApprovalData, DecideOwnerApprovalErrors, DecideOwnerApprovalResponses, DecideOwnerGrantRequestData, DecideOwnerGrantRequestErrors, DecideOwnerGrantRequestResponses, DeleteArtifactData, DeleteArtifactErrors, DeleteArtifactResponses, DeleteConversationData, DeleteConversationErrors, DeleteConversationResponses, GetApprovalData, GetApprovalErrors, GetApprovalResponses, GetArtifactData, GetArtifactErrors, GetArtifactResponses, GetCapabilitiesData, GetCapabilitiesErrors, GetCapabilitiesResponses, GetConversationData, GetConversationErrors, GetConversationResponses, GetGrantData, GetGrantErrors, GetGrantResponses, GetInfoData, GetInfoErrors, GetInfoResponses, GetOwnerApprovalData, GetOwnerApprovalErrors, GetOwnerApprovalResponses, GetOwnerGrantRequestData, GetOwnerGrantRequestErrors, GetOwnerGrantRequestResponses, GetResponseData, GetResponseErrors, GetResponseResponses, ListApprovalsData, ListApprovalsErrors, ListApprovalsResponses, ListArtifactCommentsData, ListArtifactCommentsErrors, ListArtifactCommentsResponses, ListArtifactsData, ListArtifactsErrors, ListArtifactsResponses, ListArtifactVersionsData, ListArtifactVersionsErrors, ListArtifactVersionsResponses, ListBotGoalsData, ListBotGoalsErrors, ListBotGoalsResponses, ListBotReportsData, ListBotReportsErrors, ListBotReportsResponses, ListBotsData, ListBotsErrors, ListBotsResponses, ListChatsData, ListChatsErrors, ListChatsResponses, ListConversationItemsData, ListConversationItemsErrors, ListConversationItemsResponses, ListConversationsData, ListConversationsErrors, ListConversationsResponses, ListEventsData, ListEventsErrors, ListEventsResponses, ListModelsData, ListModelsErrors, ListModelsResponses, ListOwnerApprovalsData, ListOwnerApprovalsErrors, ListOwnerApprovalsResponses, ListOwnerBotsData, ListOwnerBotsErrors, ListOwnerBotsResponses, ListOwnerGrantRequestsData, ListOwnerGrantRequestsErrors, ListOwnerGrantRequestsResponses, ListOwnerGrantsData, ListOwnerGrantsErrors, ListOwnerGrantsResponses, ListResponseInputItemsData, ListResponseInputItemsErrors, ListResponseInputItemsResponses, ResumeOwnerGrantData, ResumeOwnerGrantErrors, ResumeOwnerGrantResponses, RevokeOwnerGrantData, RevokeOwnerGrantErrors, RevokeOwnerGrantResponses, RunGithubCommandData, RunGithubCommandErrors, RunGithubCommandResponses, SearchKnowledgeData, SearchKnowledgeErrors, SearchKnowledgeResponses, UpdateArtifactData, UpdateArtifactErrors, UpdateArtifactResponses, UpdateConversationData, UpdateConversationErrors, UpdateConversationResponses, UpdateOwnerGrantData, UpdateOwnerGrantErrors, UpdateOwnerGrantResponses } from './types.gen.js';
+import type { CancelResponseData, CancelResponseErrors, CancelResponseResponses, CreateArtifactCommentData, CreateArtifactCommentErrors, CreateArtifactCommentResponses, CreateArtifactData, CreateArtifactErrors, CreateArtifactResponses, CreateBotWakeData, CreateBotWakeErrors, CreateBotWakeResponses, CreateConversationData, CreateConversationErrors, CreateConversationResponses, CreateEntryTokenData, CreateEntryTokenErrors, CreateEntryTokenResponses, CreateNotificationData, CreateNotificationErrors, CreateNotificationResponses, CreateOwnerEntryGrantData, CreateOwnerEntryGrantErrors, CreateOwnerEntryGrantResponses, CreateResponseData, CreateResponseErrors, CreateResponseResponses, DecideOwnerApprovalData, DecideOwnerApprovalErrors, DecideOwnerApprovalResponses, DecideOwnerGrantRequestData, DecideOwnerGrantRequestErrors, DecideOwnerGrantRequestResponses, DeleteArtifactData, DeleteArtifactErrors, DeleteArtifactResponses, DeleteConversationData, DeleteConversationErrors, DeleteConversationResponses, GetApprovalData, GetApprovalErrors, GetApprovalResponses, GetArtifactData, GetArtifactErrors, GetArtifactResponses, GetCapabilitiesData, GetCapabilitiesErrors, GetCapabilitiesResponses, GetConversationData, GetConversationErrors, GetConversationResponses, GetGrantData, GetGrantErrors, GetGrantResponses, GetInfoData, GetInfoErrors, GetInfoResponses, GetOwnerApprovalData, GetOwnerApprovalErrors, GetOwnerApprovalResponses, GetOwnerGrantRequestData, GetOwnerGrantRequestErrors, GetOwnerGrantRequestResponses, GetResponseData, GetResponseErrors, GetResponseResponses, ListApprovalsData, ListApprovalsErrors, ListApprovalsResponses, ListArtifactCommentsData, ListArtifactCommentsErrors, ListArtifactCommentsResponses, ListArtifactsData, ListArtifactsErrors, ListArtifactsResponses, ListArtifactVersionsData, ListArtifactVersionsErrors, ListArtifactVersionsResponses, ListBotGoalsData, ListBotGoalsErrors, ListBotGoalsResponses, ListBotReportsData, ListBotReportsErrors, ListBotReportsResponses, ListBotsData, ListBotsErrors, ListBotsResponses, ListChatsData, ListChatsErrors, ListChatsResponses, ListConversationItemsData, ListConversationItemsErrors, ListConversationItemsResponses, ListConversationsData, ListConversationsErrors, ListConversationsResponses, ListEventsData, ListEventsErrors, ListEventsResponses, ListModelsData, ListModelsErrors, ListModelsResponses, ListOwnerApprovalsData, ListOwnerApprovalsErrors, ListOwnerApprovalsResponses, ListOwnerArtifactCommentsData, ListOwnerArtifactCommentsErrors, ListOwnerArtifactCommentsResponses, ListOwnerArtifactsData, ListOwnerArtifactsErrors, ListOwnerArtifactsResponses, ListOwnerArtifactVersionsData, ListOwnerArtifactVersionsErrors, ListOwnerArtifactVersionsResponses, ListOwnerBotsData, ListOwnerBotsErrors, ListOwnerBotsResponses, ListOwnerGrantRequestsData, ListOwnerGrantRequestsErrors, ListOwnerGrantRequestsResponses, ListOwnerGrantsData, ListOwnerGrantsErrors, ListOwnerGrantsResponses, ListResponseInputItemsData, ListResponseInputItemsErrors, ListResponseInputItemsResponses, ResumeOwnerGrantData, ResumeOwnerGrantErrors, ResumeOwnerGrantResponses, RevokeOwnerGrantData, RevokeOwnerGrantErrors, RevokeOwnerGrantResponses, RunGithubCommandData, RunGithubCommandErrors, RunGithubCommandResponses, SearchKnowledgeData, SearchKnowledgeErrors, SearchKnowledgeResponses, UpdateArtifactData, UpdateArtifactErrors, UpdateArtifactResponses, UpdateConversationData, UpdateConversationErrors, UpdateConversationResponses, UpdateOwnerGrantData, UpdateOwnerGrantErrors, UpdateOwnerGrantResponses } from './types.gen.js';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -627,6 +627,51 @@ export const decideOwnerApproval = <ThrowOnError extends boolean = false>(option
         'Content-Type': 'application/json',
         ...options.headers
     }
+});
+
+/**
+ * Artifact library (the full list, Owner view)
+ *
+ * Proposed amendment, 2026-12-15. The artifact library as the owner's dashboard lists it: every kind, with each artifact's origin session and its title, its folder, its pin and its linked file. It returns the same body as GET /api/artifacts, from the same handler, for the same query parameters. The Public GET /v1/crew/artifacts is the cut-down view apps get: only the contract's kinds and only what the grant created. Text a person or an agent wrote passes the gateway's redaction, as on GET /api/artifacts. The host owner's credential is required; authenticated remote access is allowed. Shared Crew teammates, app tokens and loopback internal callers receive 403 owner_only.
+ */
+export const listOwnerArtifacts = <ThrowOnError extends boolean = false>(options?: Options<ListOwnerArtifactsData, ThrowOnError>): RequestResult<ListOwnerArtifactsResponses, ListOwnerArtifactsErrors, ThrowOnError> => (options?.client ?? client).get<ListOwnerArtifactsResponses, ListOwnerArtifactsErrors, ThrowOnError>({
+    security: [{
+            key: 'firstPartySession',
+            scheme: 'bearer',
+            type: 'http'
+        }],
+    url: '/v1/crew/owner/artifacts',
+    ...options
+});
+
+/**
+ * An artifact's comments (Owner view)
+ *
+ * Proposed amendment, 2026-12-15. Every comment on an artifact as the owner's dashboard lists it, with its anchor, thread, scope, origin, sync state and author. It returns the same body as GET /api/artifacts/{slug}/comments, from the same handler, for the same query parameters; the author, the text and the anchor text pass the gateway's redaction, as there. For an artifact published to a provider that serves comments, the read first fetches the provider's comments and merges them into the local copy, as GET /api/artifacts/{slug}/comments does; a failed fetch is named in remote_sync_error and the local comments are still listed. A malformed id is 400 and an id no artifact has is 404. The host owner's credential is required; authenticated remote access is allowed. Shared Crew teammates, app tokens and loopback internal callers receive 403 owner_only.
+ */
+export const listOwnerArtifactComments = <ThrowOnError extends boolean = false>(options: Options<ListOwnerArtifactCommentsData, ThrowOnError>): RequestResult<ListOwnerArtifactCommentsResponses, ListOwnerArtifactCommentsErrors, ThrowOnError> => (options.client ?? client).get<ListOwnerArtifactCommentsResponses, ListOwnerArtifactCommentsErrors, ThrowOnError>({
+    security: [{
+            key: 'firstPartySession',
+            scheme: 'bearer',
+            type: 'http'
+        }],
+    url: '/v1/crew/owner/artifacts/{artifact_id}/comments',
+    ...options
+});
+
+/**
+ * An artifact's versions (Owner view)
+ *
+ * Proposed amendment, 2026-12-15. Every version number an artifact of any kind keeps, in one answer with no paging. It returns the same body as GET /api/artifacts/{slug}/versions, from the same handler. A malformed id is 400 and an id no artifact has is 404. The host owner's credential is required; authenticated remote access is allowed. Shared Crew teammates, app tokens and loopback internal callers receive 403 owner_only.
+ */
+export const listOwnerArtifactVersions = <ThrowOnError extends boolean = false>(options: Options<ListOwnerArtifactVersionsData, ThrowOnError>): RequestResult<ListOwnerArtifactVersionsResponses, ListOwnerArtifactVersionsErrors, ThrowOnError> => (options.client ?? client).get<ListOwnerArtifactVersionsResponses, ListOwnerArtifactVersionsErrors, ThrowOnError>({
+    security: [{
+            key: 'firstPartySession',
+            scheme: 'bearer',
+            type: 'http'
+        }],
+    url: '/v1/crew/owner/artifacts/{artifact_id}/versions',
+    ...options
 });
 
 /**

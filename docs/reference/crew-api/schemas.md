@@ -1072,6 +1072,70 @@ Type: [MessageItem](schemas.md#messageitem) or [FunctionCallItem](schemas.md#fun
 
 Type: `pending`, `allowed`, `denied`, `expired`.
 
+## OwnerArtifactComment
+
+One comment. The fields are the ones GET /api/artifacts/{slug}/comments returns today.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | string | yes |  |
+| `thread_id` | string or null | no |  |
+| `parent_id` | string or null | no |  |
+| `scope` | string | no |  |
+| `origin` | string or null | no |  |
+| `author` | string | no |  |
+| `is_agent` | boolean | no |  |
+| `body` | string | yes | Redacted on the way out, as GET /api/artifacts/{slug}/comments does. |
+| `status` | string | yes |  |
+| `sync_state` | string or null | no |  |
+| `anchor_orphaned` | boolean | no |  |
+| `from_app` | boolean | no | An app wrote it through the Crew API. |
+| `anchor` | object | no | The quoted span the comment is anchored to; left out when it has none. |
+| `created_at` | string or null | no |  |
+| `updated_at` | string or null | no |  |
+
+## OwnerArtifactComments
+
+An artifact's comments as GET /api/artifacts/{slug}/comments lists them.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `comments` | array of [OwnerArtifactComment](schemas.md#ownerartifactcomment) | yes |  |
+| `remote_sync_error` | string or null | no | Why the provider's comments could not be fetched; null when they were, or when the artifact is not published. |
+
+## OwnerArtifactLibrary
+
+The artifact library as GET /api/artifacts lists it (GET /v1/crew/owner/artifacts, which wraps it).
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `artifacts` | array of [OwnerArtifactRow](schemas.md#ownerartifactrow) | yes | Field names follow what GET /api/artifacts returns today; the wrapper does not change the shape. |
+| `output_cap` | integer | no | How many widgets a chat registers on its own before the oldest unpinned ones are pruned. |
+
+## OwnerArtifactRow
+
+One library row. The fields are the ones GET /api/artifacts returns today; the Owner tier is experimental, so fields can be added later.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `slug` | string | yes | The artifact's id on every Owner artifact route. |
+| `kind` | string | yes |  |
+| `name` | string | no |  |
+| `version` | integer | no |  |
+| `session_key` | string | no | The chat session that made it; empty for none. |
+| `session_title` | string | no | That session's title, redacted; left out when it has none. |
+| `folder_id` | string | no |  |
+| `pinned` | boolean | no |  |
+
+## OwnerArtifactVersions
+
+The version numbers an artifact keeps, oldest first (GET /api/artifacts/{slug}/versions).
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `slug` | string | yes |  |
+| `versions` | array of integer | yes |  |
+
 ## Quota
 
 This grant's quota and usage.

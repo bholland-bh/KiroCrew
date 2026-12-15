@@ -284,6 +284,9 @@ GET /v1/crew/grant
 GET /v1/crew/info
 GET /v1/crew/owner/approvals
 GET /v1/crew/owner/approvals/{approval_id}
+GET /v1/crew/owner/artifacts
+GET /v1/crew/owner/artifacts/{artifact_id}/comments
+GET /v1/crew/owner/artifacts/{artifact_id}/versions
 GET /v1/crew/owner/grant-requests
 GET /v1/crew/owner/grant-requests/{request_id}
 GET /v1/crew/owner/grants

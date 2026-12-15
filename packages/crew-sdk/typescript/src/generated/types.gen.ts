@@ -1374,6 +1374,96 @@ export type OwnerApprovalList = {
 export type OwnerApprovalState = 'pending' | 'allowed' | 'denied' | 'expired';
 
 /**
+ * One comment. The fields are the ones GET /api/artifacts/{slug}/comments returns today.
+ */
+export type OwnerArtifactComment = {
+    /**
+     * The quoted span the comment is anchored to; left out when it has none.
+     */
+    anchor?: {
+        [key: string]: unknown;
+    };
+    anchor_orphaned?: boolean;
+    author?: string;
+    /**
+     * Redacted on the way out, as GET /api/artifacts/{slug}/comments does.
+     */
+    body: string;
+    created_at?: string | null;
+    /**
+     * An app wrote it through the Crew API.
+     */
+    from_app?: boolean;
+    id: string;
+    is_agent?: boolean;
+    origin?: string | null;
+    parent_id?: string | null;
+    scope?: string;
+    status: string;
+    sync_state?: string | null;
+    thread_id?: string | null;
+    updated_at?: string | null;
+    [key: string]: unknown;
+};
+
+/**
+ * An artifact's comments as GET /api/artifacts/{slug}/comments lists them.
+ */
+export type OwnerArtifactComments = {
+    comments: Array<OwnerArtifactComment>;
+    /**
+     * Why the provider's comments could not be fetched; null when they were, or when the artifact is not published.
+     */
+    remote_sync_error?: string | null;
+};
+
+/**
+ * The artifact library as GET /api/artifacts lists it (GET /v1/crew/owner/artifacts, which wraps it).
+ */
+export type OwnerArtifactLibrary = {
+    /**
+     * Field names follow what GET /api/artifacts returns today; the wrapper does not change the shape.
+     */
+    artifacts: Array<OwnerArtifactRow>;
+    /**
+     * How many widgets a chat registers on its own before the oldest unpinned ones are pruned.
+     */
+    output_cap?: number;
+};
+
+/**
+ * One library row. The fields are the ones GET /api/artifacts returns today; the Owner tier is experimental, so fields can be added later.
+ */
+export type OwnerArtifactRow = {
+    folder_id?: string;
+    kind: string;
+    name?: string;
+    pinned?: boolean;
+    /**
+     * The chat session that made it; empty for none.
+     */
+    session_key?: string;
+    /**
+     * That session's title, redacted; left out when it has none.
+     */
+    session_title?: string;
+    /**
+     * The artifact's id on every Owner artifact route.
+     */
+    slug: string;
+    version?: number;
+    [key: string]: unknown;
+};
+
+/**
+ * The version numbers an artifact keeps, oldest first (GET /api/artifacts/{slug}/versions).
+ */
+export type OwnerArtifactVersions = {
+    slug: string;
+    versions: Array<number>;
+};
+
+/**
  * This grant's quota and usage.
  */
 export type Quota = {
@@ -3641,6 +3731,211 @@ export type DecideOwnerApprovalResponses = {
 };
 
 export type DecideOwnerApprovalResponse = DecideOwnerApprovalResponses[keyof DecideOwnerApprovalResponses];
+
+export type ListOwnerArtifactsData = {
+    body?: never;
+    headers?: {
+        /**
+         * The minor version the client was written for. Without it, the server answers with 1.0 behaviour. The server never refuses a request because this version is old.
+         */
+        'Crew-API-Version'?: string;
+        /**
+         * A caller may supply its own; an id assigned by an intermediary in front of the gateway wins.
+         */
+        'X-Request-Id'?: string;
+    };
+    path?: never;
+    query?: {
+        /**
+         * Only artifacts that carry this tag.
+         */
+        tag?: string;
+        /**
+         * Only artifacts of this kind.
+         */
+        kind?: string;
+        /**
+         * A text to find in the name; with content=1, also in the tags and the content. Cut to its length cap.
+         */
+        q?: string;
+        /**
+         * 1 to match q against the tags and the content as well.
+         */
+        content?: string;
+        /**
+         * 1 to add a short text snippet to each row.
+         */
+        snippet?: string;
+        /**
+         * Only artifacts saved from this source.
+         */
+        source?: string;
+        /**
+         * Only the artifact linked to this file.
+         */
+        source_path?: string;
+        /**
+         * Only artifacts in this folder id; present and empty means the ones in no folder.
+         */
+        folder?: string;
+        /**
+         * Only artifacts this chat session made.
+         */
+        session?: string;
+        /**
+         * Only artifacts this chat session made, read, changed or reverted.
+         */
+        touched_by?: string;
+        /**
+         * Only artifacts that the chats filed in this sidebar folder, or in the folders under it, touched.
+         */
+        chat_folder?: string;
+        /**
+         * 1 for pinned artifacts only, 0 for unpinned only.
+         */
+        pinned?: string;
+    };
+    url: '/v1/crew/owner/artifacts';
+};
+
+export type ListOwnerArtifactsErrors = {
+    /**
+     * 401: invalid_token, stale_session_reauth. For the Owner tier: no quota headers.
+     */
+    401: Error;
+    /**
+     * 403: owner_only. A delegated credential, an embed credential, a local app token and a dashboard session that is not the owner's all get this on the Owner tier; /v1 does not hide routes behind 404.
+     */
+    403: Error;
+    /**
+     * 500: internal_error. For embed-credential endpoints: no quota headers.
+     */
+    500: Error;
+};
+
+export type ListOwnerArtifactsError = ListOwnerArtifactsErrors[keyof ListOwnerArtifactsErrors];
+
+export type ListOwnerArtifactsResponses = {
+    /**
+     * One row per artifact
+     */
+    200: OwnerArtifactLibrary;
+};
+
+export type ListOwnerArtifactsResponse = ListOwnerArtifactsResponses[keyof ListOwnerArtifactsResponses];
+
+export type ListOwnerArtifactCommentsData = {
+    body?: never;
+    headers?: {
+        /**
+         * The minor version the client was written for. Without it, the server answers with 1.0 behaviour. The server never refuses a request because this version is old.
+         */
+        'Crew-API-Version'?: string;
+        /**
+         * A caller may supply its own; an id assigned by an intermediary in front of the gateway wins.
+         */
+        'X-Request-Id'?: string;
+    };
+    path: {
+        /**
+         * The artifact's slug, the id GET /v1/crew/owner/artifacts lists.
+         */
+        artifact_id: string;
+    };
+    query?: {
+        /**
+         * 1 to list the comments apps wrote too, each marked from_app; without it they are left out.
+         */
+        include_app_comments?: string;
+        /**
+         * 1 to leave out resolved threads.
+         */
+        exclude_resolved?: string;
+    };
+    url: '/v1/crew/owner/artifacts/{artifact_id}/comments';
+};
+
+export type ListOwnerArtifactCommentsErrors = {
+    /**
+     * 400: invalid_request, unsupported_parameter, unsupported_tool_type. For embed-credential endpoints: no quota headers.
+     */
+    400: Error;
+    /**
+     * 401: invalid_token, stale_session_reauth. For the Owner tier: no quota headers.
+     */
+    401: Error;
+    /**
+     * 403: owner_only. A delegated credential, an embed credential, a local app token and a dashboard session that is not the owner's all get this on the Owner tier; /v1 does not hide routes behind 404.
+     */
+    403: Error;
+    /**
+     * 404: not_found, model_not_found. For embed-credential endpoints: no quota headers.
+     */
+    404: Error;
+};
+
+export type ListOwnerArtifactCommentsError = ListOwnerArtifactCommentsErrors[keyof ListOwnerArtifactCommentsErrors];
+
+export type ListOwnerArtifactCommentsResponses = {
+    /**
+     * The comments
+     */
+    200: OwnerArtifactComments;
+};
+
+export type ListOwnerArtifactCommentsResponse = ListOwnerArtifactCommentsResponses[keyof ListOwnerArtifactCommentsResponses];
+
+export type ListOwnerArtifactVersionsData = {
+    body?: never;
+    headers?: {
+        /**
+         * The minor version the client was written for. Without it, the server answers with 1.0 behaviour. The server never refuses a request because this version is old.
+         */
+        'Crew-API-Version'?: string;
+        /**
+         * A caller may supply its own; an id assigned by an intermediary in front of the gateway wins.
+         */
+        'X-Request-Id'?: string;
+    };
+    path: {
+        /**
+         * The artifact's slug, the id GET /v1/crew/owner/artifacts lists.
+         */
+        artifact_id: string;
+    };
+    query?: never;
+    url: '/v1/crew/owner/artifacts/{artifact_id}/versions';
+};
+
+export type ListOwnerArtifactVersionsErrors = {
+    /**
+     * 400: invalid_request, unsupported_parameter, unsupported_tool_type. For embed-credential endpoints: no quota headers.
+     */
+    400: Error;
+    /**
+     * 401: invalid_token, stale_session_reauth. For the Owner tier: no quota headers.
+     */
+    401: Error;
+    /**
+     * 403: owner_only. A delegated credential, an embed credential, a local app token and a dashboard session that is not the owner's all get this on the Owner tier; /v1 does not hide routes behind 404.
+     */
+    403: Error;
+    /**
+     * 404: not_found, model_not_found. For embed-credential endpoints: no quota headers.
+     */
+    404: Error;
+};
+
+export type ListOwnerArtifactVersionsError = ListOwnerArtifactVersionsErrors[keyof ListOwnerArtifactVersionsErrors];
+
+export type ListOwnerArtifactVersionsResponses = {
+    /**
+     * The version numbers the artifact keeps
+     */
+    200: OwnerArtifactVersions;
+};
+
+export type ListOwnerArtifactVersionsResponse = ListOwnerArtifactVersionsResponses[keyof ListOwnerArtifactVersionsResponses];
 
 export type ListOwnerBotsData = {
     body?: never;

@@ -718,6 +718,88 @@ class OwnerApprovalDecision(BaseModel):
     decision: Literal["allow", "deny"]
 
 
+class OwnerArtifactComment(BaseModel):
+    """
+    One comment. The fields are the ones GET /api/artifacts/{slug}/comments returns today.
+    """
+
+    model_config = ConfigDict(
+        extra="allow",
+    )
+    anchor: dict[str, Any] | None = None
+    """
+    The quoted span the comment is anchored to; left out when it has none.
+    """
+    anchor_orphaned: bool | None = None
+    author: str | None = None
+    body: str
+    """
+    Redacted on the way out, as GET /api/artifacts/{slug}/comments does.
+    """
+    created_at: str | None = None
+    from_app: bool | None = None
+    """
+    An app wrote it through the Crew API.
+    """
+    id: str
+    is_agent: bool | None = None
+    origin: str | None = None
+    parent_id: str | None = None
+    scope: str | None = None
+    status: str
+    sync_state: str | None = None
+    thread_id: str | None = None
+    updated_at: str | None = None
+
+
+class OwnerArtifactComments(BaseModel):
+    """
+    An artifact's comments as GET /api/artifacts/{slug}/comments lists them.
+    """
+
+    comments: list[OwnerArtifactComment]
+    remote_sync_error: str | None = None
+    """
+    Why the provider's comments could not be fetched; null when they were, or when the artifact is not published.
+    """
+
+
+class OwnerArtifactRow(BaseModel):
+    """
+    One library row. The fields are the ones GET /api/artifacts returns today; the Owner tier is experimental, so fields can be added later.
+    """
+
+    model_config = ConfigDict(
+        extra="allow",
+    )
+    folder_id: str | None = None
+    kind: str
+    name: str | None = None
+    pinned: bool | None = None
+    session_key: str | None = None
+    """
+    The chat session that made it; empty for none.
+    """
+    session_title: str | None = None
+    """
+    That session's title, redacted; left out when it has none.
+    """
+    slug: str
+    """
+    The artifact's id on every Owner artifact route.
+    """
+    version: int | None = None
+
+
+class OwnerArtifactVersions(BaseModel):
+    """
+    The version numbers an artifact keeps, oldest first (GET /api/artifacts/{slug}/versions).
+    """
+
+    slug: str
+    versions: list[int]
+
+
 class SummaryItem(BaseModel):
     text: str
     type: Literal["summary_text"]
@@ -1528,6 +1610,21 @@ class OwnerApprovalList(BaseModel):
     has_more: bool
     last_id: str | None = None
     object: Literal["list"]
+
+
+class OwnerArtifactLibrary(BaseModel):
+    """
+    The artifact library as GET /api/artifacts lists it (GET /v1/crew/owner/artifacts, which wraps it).
+    """
+
+    artifacts: list[OwnerArtifactRow]
+    """
+    Field names follow what GET /api/artifacts returns today; the wrapper does not change the shape.
+    """
+    output_cap: int | None = None
+    """
+    How many widgets a chat registers on its own before the oldest unpinned ones are pruned.
+    """
 
 
 class Quota(BaseModel):

@@ -225,6 +225,135 @@ KNOWN_DIFFERENCES: dict[str, tuple[str, Callable[[Gateway, str], None]]] = {
 }
 
 
+# ── the artifact pages: the Owner routes against their /api twins ────────────
+
+
+def _dashboard_post(gateway: Gateway, target: str, payload: Any) -> Any:
+    """A write as the owner's dashboard page makes it, through the session cookie."""
+    reply = gateway.owner_as_dashboard("POST", target, payload)
+    assert reply.status in (200, 201), (target, reply.status)
+    return json.loads(reply.body)
+
+
+@pytest.fixture(scope="module")
+def library(seeded: tuple[Gateway, dict[str, str]]) -> dict[str, str]:
+    """Artifacts the dashboard made on the same gateway, by kind: one of a kind the
+    Public routes do not serve, versions, an anchored comment, a reply, a resolved one."""
+    gateway, chats = seeded
+    made = {
+        "markdown": _dashboard_post(
+            gateway,
+            "/api/artifacts",
+            {
+                "name": "Parity notes",
+                "content": "# notes",
+                "kind": "markdown",
+                "tags": ["parity"],
+                "origin_session_key": chats["talked"],
+            },
+        )["slug"],
+        "canvas": _dashboard_post(
+            gateway,
+            "/api/artifacts",
+            {"name": "Parity board", "content": '{"nodes": [], "edges": []}', "kind": "canvas"},
+        )["slug"],
+    }
+    md = made["markdown"]
+    for text in ("# notes v2", "# notes v3"):
+        changed = gateway.owner_call("PATCH", f"/v1/crew/artifacts/{md}", {"content": text})
+        assert changed.status == 200, changed.status
+    root = _dashboard_post(
+        gateway,
+        f"/api/artifacts/{md}/comments",
+        {"text": "Look here", "anchor": {"quote": "notes", "prefix": "# ", "suffix": " v3"}},
+    )
+    root_id = str(root["comment"]["id"])
+    _dashboard_post(gateway, f"/api/artifacts/{md}/comments/{root_id}/reply", {"text": "ok"})
+    done = _dashboard_post(gateway, f"/api/artifacts/{md}/comments", {"text": "fixed"})
+    done_id = str(done["comment"]["id"])
+    _dashboard_post(gateway, f"/api/artifacts/{md}/comments/{done_id}/resolve", {})
+    return made
+
+
+def _pair(gateway: Gateway, api_target: str, owner_target: str) -> tuple[Any, Any]:
+    """The /api body and the Owner body, read between two /api reads that agree."""
+    pair: list[Any] = []
+
+    def still() -> bool:
+        first = gateway.owner_as_dashboard("GET", api_target)
+        owner = gateway.owner_call("GET", owner_target)
+        again = gateway.owner_as_dashboard("GET", api_target)
+        assert (first.status, owner.status, again.status) == (200, 200, 200)
+        pair[:] = [json.loads(first.body), json.loads(owner.body)]
+        return json.loads(again.body) == pair[0]
+
+    wait_until(
+        still,
+        timeout=FALLBACK_TIMEOUT_SECS,
+        interval=0.5,
+        describe=lambda: f"the dashboard's read kept changing\n{gateway.diagnostics()}",
+    )
+    return pair[0], pair[1]
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "",
+        "tag=parity",
+        "kind=canvas",
+        "q=Parity",
+        "q=notes&content=1&snippet=1",
+        "folder=",
+        "pinned=0",
+        "session={talked}",
+        "touched_by={talked}",
+    ],
+)
+def test_the_owner_library_is_the_dashboards(
+    seeded: tuple[Gateway, dict[str, str]], library: dict[str, str], query: str
+) -> None:
+    gateway, chats = seeded
+    query = query.format(talked=chats["talked"])
+    suffix = f"?{query}" if query else ""
+    legacy, owner = _pair(gateway, f"/api/artifacts{suffix}", f"/v1/crew/owner/artifacts{suffix}")
+    assert owner == legacy
+    if not query:
+        assert {library["markdown"], library["canvas"]} <= {r["slug"] for r in owner["artifacts"]}
+
+
+@pytest.mark.parametrize("kind", ["markdown", "canvas"])
+def test_the_owner_versions_are_the_dashboards(
+    seeded: tuple[Gateway, dict[str, str]], library: dict[str, str], kind: str
+) -> None:
+    gateway, _chats = seeded
+    slug = library[kind]
+    legacy, owner = _pair(
+        gateway,
+        f"/api/artifacts/{slug}/versions",
+        f"/v1/crew/owner/artifacts/{slug}/versions",
+    )
+    assert owner == legacy
+    assert owner["versions"] == ([1, 2, 3] if kind == "markdown" else [1])
+
+
+@pytest.mark.parametrize(
+    "query", ["include_app_comments=1", "include_app_comments=1&exclude_resolved=1"]
+)
+def test_the_owner_comments_are_the_dashboards(
+    seeded: tuple[Gateway, dict[str, str]], library: dict[str, str], query: str
+) -> None:
+    gateway, _chats = seeded
+    slug = library["markdown"]
+    legacy, owner = _pair(
+        gateway,
+        f"/api/artifacts/{slug}/comments?{query}",
+        f"/v1/crew/owner/artifacts/{slug}/comments?{query}",
+    )
+    assert owner == legacy
+    assert owner["comments"], owner
+
+
 @pytest.mark.parametrize(
     "difference",
     [
