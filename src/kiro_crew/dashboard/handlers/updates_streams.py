@@ -20,12 +20,14 @@ from aiohttp import web
 from kiro_crew import shutdown_event
 from kiro_crew.config.live import ConfigChange
 from kiro_crew.config.loader import coerce_dict_section, update_config_locked
+from kiro_crew.dashboard.app_credential_cutoff import app_credential_issued_at
 from kiro_crew.dashboard.chat_utils import run_config_write
 from kiro_crew.dashboard.handlers.updates_verdict import _display_local_version
 from kiro_crew.dashboard.sse_event_scope import (
     _audit_allow_quietly,
     log_reader_refusal,
     log_scope_granted,
+    reader_credential_lapsed,
     scope_note_for_app,
     status_frame_for_reader,
     stream_app,
@@ -371,8 +373,17 @@ async def api_logs(request: web.Request) -> web.StreamResponse:
         # as ``subscribe_logs`` records it for a dashboard user's socket.
         _audit_allow_quietly(DASHBOARD_USER_AUDITEE, "log")
 
+    # A credential from before the app's last disable or install ends the stream.
+    log_credential, log_iat = app_credential_issued_at(
+        str(request.get("auth_token", "") or ""), log_app
+    )
+
     def still_granted() -> bool:
-        return not log_app or log_scope_granted(log_app, connect_events)
+        if not log_app:
+            return True
+        if log_credential and reader_credential_lapsed(log_app, log_iat, "log"):
+            return False
+        return log_scope_granted(log_app, connect_events)
 
     try:
         lines_cap = min(max(int(request.query.get("lines", "200")), 1), _LOG_RING_SIZE)
@@ -494,6 +505,11 @@ async def api_stream(request: web.Request) -> web.StreamResponse:
         refused, connect_events = await stream_reader_admission(request, scoped_app)
         if refused is not None:
             return refused
+    # A credential from before the app's last disable or install ends the stream, as
+    # ``api_ws`` closes such a socket: checked before each round of notes and status.
+    stream_credential, stream_iat = app_credential_issued_at(
+        str(request.get("auth_token", "") or ""), scoped_app
+    )
     # Owner-only notes (``ws_event_scope.OWNER_ONLY_CHANNELS``) reach the machine
     # owner alone; a Shared Crew teammate passes the owner gate but not this.
     from kiro_crew.dashboard.handlers.source_providers import is_host_owner_dashboard_request
@@ -524,6 +540,8 @@ async def api_stream(request: web.Request) -> web.StreamResponse:
     client_q = state.register_sse()
     try:
         while not shutdown_event.is_set():
+            if stream_credential and reader_credential_lapsed(scoped_app, stream_iat, "stream"):
+                break
             # Drain this client's notification/slots queue
             while not client_q.empty():
                 try:

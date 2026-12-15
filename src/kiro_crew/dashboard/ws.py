@@ -22,6 +22,10 @@ from kiro_crew.dashboard import redaction_audience as _redaction_audience
 from kiro_crew.dashboard import websocket_hub as _ws_hub
 from kiro_crew.dashboard import ws_chunk_scope as _ws_chunk_scope
 from kiro_crew.dashboard import ws_slot_diff as _ws_slot_diff
+from kiro_crew.dashboard.app_credential_cutoff import (
+    closed_for_lapsed_credential,
+    remember_socket_credential,
+)
 from kiro_crew.dashboard.chat_utils import effective_session_key, subagent_event_slot
 from kiro_crew.dashboard.origin import check_ws_origin as _check_ws_origin
 from kiro_crew.dashboard.skill_read_ahead import read_ahead as read_skills_ahead
@@ -705,6 +709,8 @@ async def _serve_ws(
     # ``api_ws`` without passing through that middleware, the flag defaults to
     # False and ``_send_ws_all`` keeps its deny-by-default behaviour.
     ws["_app"] = ws_app
+    # Never re-authenticated: judged against the app's token cutoff from here on.
+    remember_socket_credential(ws, request, ws_app)
     log_open(ws, state.ws_client_count())
     ws["_is_dashboard_user"] = request.get("is_dashboard_user", False)
     # Shared Crew: the socket's trusted actor is the upgrade request's, as the
@@ -960,6 +966,8 @@ async def _serve_ws(
         answer_generation = initial_answer_generation
         try:
             while not ws.closed and not shutdown_event.is_set():
+                if await closed_for_lapsed_credential(ws):
+                    break
                 # Gateway-wide cache: one store touch per TTL across ALL
                 # sockets; the shared refresh inside _status_frame returns the
                 # cache immediately unless it is the one that refreshes it.
@@ -1177,6 +1185,9 @@ async def _serve_ws(
     _replay_queue: SubagentReplayQueue | None = None
     try:
         async for msg in ws:
+            # Every reply below goes to this socket without the broadcast chokepoint.
+            if await closed_for_lapsed_credential(ws):
+                break
             if msg.type == WSMsgType.TEXT:
                 try:
                     data = json.loads(msg.data)
