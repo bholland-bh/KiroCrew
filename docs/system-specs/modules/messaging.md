@@ -62,6 +62,7 @@ legacy metadata do not override a canonical execution.
 | `messaging/attachments.py` | Channel-neutral attachment classification, bounded streaming download, extraction/redaction, opaque-file preservation, temp ownership, and SEL audit |
 | `messaging/driver.py` | **Layer 2** — `TurnDriver` (channel-neutral turn loop), approval-mode constants, `_redact` helper |
 | `messaging/driver_quoted_markers.py` | `QuotedDirectiveFilter`: the stream filter that drops a line holding only a session-directive marker the reply quotes, used by `TurnDriver`, the native Slack thread turn (`_AnswerStream`) and `kirocrew chat`. See "Redaction and protocol framing" under Layer 2 |
+| `messaging/person_holds.py` | Which rungs of `TurnDriver`'s approval ladder pass a call held for a person: `held_for_person`, `asks_person`, `hook_approves`. See "A held request skips the ladder" under Layer 2 |
 | `messaging/script_hooks.py` | `ScriptHookTurn` and the `AgentSpawn` / `UserPromptSubmit` / `Stop` fire for a channel turn, the Hooks page's and the agent spec's. See "Script hooks" under Layer 2 |
 | `messaging/tool_hooks.py` | `ChannelTurnHooks`: a channel turn's spec hooks, read once per `run()`, its PreToolUse gate on each permission request and its `PostToolUse` fire. See "Script hooks" under Layer 2 |
 | `slack/script_hooks.py` | Which Slack messages run the Hooks page's hooks, and the native Slack path's fire of them. See "Script hooks" under Layer 2 |

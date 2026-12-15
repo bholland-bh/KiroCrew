@@ -77,6 +77,7 @@ from kiro_crew.messaging.empty_turn_copy import (
     UNFINISHED_TURN_NOTICE,
 )
 from kiro_crew.messaging.link import CHANNEL_SESSION_NAMESPACES, channel_namespace_of
+from kiro_crew.messaging.person_holds import asks_person, held_for_person, hook_approves
 from kiro_crew.messaging.renderer import (
     COMPACTION,
     DONE,
@@ -545,22 +546,6 @@ def _card_title(event: Any, kind: str, tool_name: str, mcp_server: str) -> tuple
     )
     raw = "" if derived.derived or not derived.title else _redact(derived.raw_title)
     return _redact(derived.title or event.title), raw
-
-
-def _held_for_person(approval_mode: str, held: list[str] | None) -> bool:
-    """Whether *held* leaves a call to a person under the driver's *approval_mode*.
-
-    ``auto`` and a permitted ``trust`` answer a plan approval held for nothing else
-    (``person_ask.held_past_trust``), as Trust and YOLO do on the dashboard.
-    """
-    from kiro_crew.approval_mode_policy import session_mode_permitted
-    from kiro_crew.person_ask import held_past_trust
-
-    if not held:
-        return False
-    if held_past_trust(held) or approval_mode not in (APPROVAL_AUTO, APPROVAL_TRUST):
-        return True
-    return approval_mode == APPROVAL_TRUST and not session_mode_permitted("trust")
 
 
 class TurnDriver:
@@ -1572,17 +1557,10 @@ class TurnDriver:
                 # no buttons, no decider wait.
                 #  - hook: auto_approve_subagent_spawn -> spawn_run
                 #  - per-session Trust / global YOLO (injected predicate)
-                #  - the sender's own Trust (injected predicate)
-                #  A plan handoff alone passes the two Trust rungs, which are
-                #  approval modes, and not the spawn hook, which is a rule.
                 _auto_reason = ""
                 if held_past_trust(_held):
                     pass
-                elif (
-                    not _held
-                    and self.auto_approve_tool is not None
-                    and self.auto_approve_tool(event)
-                ):
+                elif hook_approves(self.auto_approve_tool, event, _held):
                     _auto_reason = "hook_auto_approve"
                 elif self.auto_approve_session is not None and self.auto_approve_session():
                     _auto_reason = "session_trust"
@@ -1610,10 +1588,7 @@ class TurnDriver:
                 # so posting buttons would leave the user with dead controls.
                 # The prompt is answerable from its dispatch: its wait starts here.
                 _asked = trace_steps.asked_now()
-                if (
-                    self.approval_mode == APPROVAL_INTERACTIVE
-                    or _held_for_person(self.approval_mode, _held)
-                ) and self.decider is not None:
+                if asks_person(self.approval_mode, _held) and self.decider is not None:
                     # The prompt names the tool from the PERMISSION event's own
                     # title, and its purpose from the tool_call that shares the
                     # id. A renderer that instead remembers the last titled
@@ -1973,15 +1948,11 @@ class TurnDriver:
         """Apply the approval ladder to a permission-request event.
 
         *asked* is when the prompt became answerable, for its trace span's wait.
-        *held* names why only a person may approve the call (a moved Bot's limits,
-        ``person_ask``): a person decides.
+        *held* names why only a person may approve the call (``person_holds``).
         """
         from kiro_crew.approval_mode_policy import session_mode_permitted
 
-        if _held_for_person(self.approval_mode, held):
-            # Only a decider reaches a person, and under ``auto`` or ``trust`` most
-            # channels build none (messaging.md, "A held request skips the ladder"),
-            # so a held call is refused there, never approved.
+        if held_for_person(self.approval_mode, held):
             if self.decider is None:
                 return False
         elif self.approval_mode == APPROVAL_AUTO:
