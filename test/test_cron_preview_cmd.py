@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import argparse
 import importlib.util
+import os
+import subprocess
 import sys
 from pathlib import Path
 from typing import Iterator
@@ -20,6 +22,7 @@ from test_cron_call_tool_scan import (
 from conftest import forget_env_at_teardown
 from kiro_crew.cli_commands import _cron_preview
 from kiro_crew.testing.synthetic_credentials import SAMPLE_AWS_SECRET, github_classic
+from kiro_crew.testing.wait import default_timeout
 
 #: A GitHub token with a valid checksum: the scan refuses a call that carries it.
 GITHUB_TOKEN = github_classic(seed=66)
@@ -424,6 +427,61 @@ class TestCronPreviewCallToolPath:
         out = capsys.readouterr().out
         assert "[notify suppressed]" in out
         assert "hello world" in out
+
+
+#: The words of the note preview prints after a call a nested sandbox refused.
+NESTED_SANDBOX_NOTE = "this preview runs inside a sandbox Kiro Crew did not make"
+
+#: A script that swallows its call's error, as a monitor cron does, and prints its kind.
+SWALLOWING_SCRIPT = (
+    "from kiro_crew.cron_script import Skip\n"
+    "def run(ctx):\n"
+    "    try:\n"
+    "        ctx.call_tool('srv', 'get', {})\n"
+    "    except Exception as exc:\n"
+    "        print('kind=' + str(getattr(exc, 'kind', None)))\n"
+    "        raise Skip()\n"
+)
+
+
+class TestCronPreviewNestedSandboxNote:
+    """A call refused because Seatbelt cannot nest ends the preview with one note on stderr,
+    even when the script caught the error."""
+
+    def test_a_real_nested_seatbelt_refusal_ends_the_preview_with_the_note(self, tmp_path: Path):
+        """macOS only: preview runs inside a sandbox it did not build, so the kernel refuses
+        the server's own sandbox, and the swallowed refusal still gets its note."""
+        if sys.platform != "darwin" or not os.path.exists("/usr/bin/sandbox-exec"):
+            pytest.skip("needs macOS sandbox-exec")
+        # Not ``s.py``: the child, not this process, imports it, so its bytecode is not
+        # where the autouse fixture looks.
+        script = _write_script(tmp_path, "nested.py", SWALLOWING_SCRIPT)
+        child = (
+            "import argparse, sys\n"
+            "from unittest.mock import patch\n"
+            "from kiro_crew.cli_commands import _cron_preview\n"
+            "script = sys.argv[1]\n"
+            "srv = ([sys.executable, '-c', 'pass'], {})\n"
+            "args = argparse.Namespace(script=script + ':run', message='m', env=[])\n"
+            "found = (script, 'run')\n"
+            "with patch('kiro_crew.cron_script.resolve_script_path', return_value=found):\n"
+            "    with patch('kiro_crew.cron_script_mcp._resolve_mcp_server', return_value=srv):\n"
+            "        _cron_preview(args)\n"
+        )
+        result = subprocess.run(
+            ["/usr/bin/sandbox-exec", "-p", "(version 1)(allow default)"]
+            + [sys.executable, "-I", "-c", child, str(script)],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            env={**os.environ, "KIROCREW_HOME": str(tmp_path / "home")},
+            timeout=default_timeout(),
+            check=False,
+        )
+        if "sandbox_apply" in result.stderr and "kind=" not in result.stdout:
+            pytest.skip("already inside a sandbox: sandbox_apply is refused")
+        assert "kind=foreign_sandbox" in result.stdout, (result.stdout, result.stderr)
+        assert NESTED_SANDBOX_NOTE in result.stderr, result.stderr
 
 
 class TestCronPreviewNotifyParity:
