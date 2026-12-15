@@ -58,7 +58,7 @@ _LADDERS: dict[str, tuple[str, ...]] = {
 }
 
 #: Webhook turns, task decomposition and eval runs read an organisation's ``ask``
-#: through ``web_ask_rule`` alone. No plan reaches them: only a dashboard chat starts
+#: through ``web_ask_rule`` alone. No plan reaches them: Kiro Crew starts only a dashboard chat
 #: with Kiro Agent's workflow tools (``kas_workflows.chat.wants_workflows``).
 _WEB_ASK_ONLY = frozenset({"dashboard/handlers/hooks.py", "task_planner.py", "eval/runner.py"})
 

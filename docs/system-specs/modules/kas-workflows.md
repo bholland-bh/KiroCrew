@@ -1024,8 +1024,8 @@ in the shutdown's teardown.
 ## Plan handoffs on every approval path
 
 A plan handoff (`chat.needs_a_person`: `_meta.kiro.toolId` `update_workflow`) is one
-of the calls only a person may approve on every path that decides a permission
-request outside a dashboard chat's turn and a step's gate. `person_ask.py` names
+of the calls only a person may approve on every path a plan reaches that decides a
+permission request outside a dashboard chat's turn and a step's gate. `person_ask.py` names
 those calls from four sources asked together: an organisation's `ask` on a web call
 (`web_ask_rule`, [governance.md](governance.md)), the AWS access tool's first use
 (`aws_vend.hold`), a cloud command that cannot be undone (`security.soft_confirm`)
@@ -1046,7 +1046,7 @@ the Slack gateway's background approver and heartbeat, the native Slack ladder, 
 headless ladder (`llm_helpers_parts/tool_approval.py`), the tool-permission grants
 (`tool_permission.py`) and an installed App's unattended rung
 (`dashboard/crew_api_unattended.py`). No plan reaches webhook turns, task decomposition
-or eval runs, because only a dashboard chat starts with Kiro Agent's workflow tools
+or eval runs, because Kiro Crew starts only a dashboard chat with Kiro Agent's workflow tools
 (`chat.wants_workflows`); they read only the web ask, through `web_ask_rule`.
 Which channels can ask a person is in
 [messaging.md](messaging.md). The dashboard chat turn ("The dashboard", above)
