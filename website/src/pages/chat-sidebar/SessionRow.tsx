@@ -70,6 +70,7 @@ import { SessionCreatorByline } from './SessionCreatorByline'
 import { CODE_CHANNEL_AGENT_FIT } from '../../components/CodeChannelBadge'
 import { CodeChannelCrewLine, CodeChannelRowMarks } from './CodeChannelCrewRow'
 import { CrewRootSummaryLine } from './CrewRootSummaryLine'
+import CrewChatAppChip from '../../components/CrewChatAppChip'
 import { COMPACT_WIDE_ACTION_CLS, CompactCrewMarks, CompactMarkView, CompactSessionStateMarks, CompactTitleRow, compactAttentionMark } from './compactTitleMarks'
 import { ExecutorCrewChip } from './ExecutorCrewChip'
 
@@ -1790,6 +1791,7 @@ export const SessionRow = memo(function SessionRow({ view, actions }: SessionRow
                *  flags that only make sense once you know where the session is. */}
               {executorChip}
               <CodeChannelRowMarks info={s.code_channel} crew={crew} isUnread={isUnread} iconPx={ROW_ICON_PX} onToggle={() => toggleConductor(rowIdentity)} />{/* code channel badge, fold, want */}
+              {s.crew_chat_app && <CrewChatAppChip app={s.crew_chat_app} />}
               {s.memory_mode === 'incognito' && <span className="text-muted" role="img" aria-label={i18nT('pages.chatSidebar.incognito_no_memory_writes')} title={i18nT('pages.chatSidebar.incognito_no_memory_writes')}><EyeOff size={10} /></span>}
               {s.memory_mode === 'temporary' && <span className="text-aim" role="img" aria-label={i18nT('pages.chatSidebar.temporary_no_memory_reads_or_writes')} title={i18nT('pages.chatSidebar.temporary_no_memory_reads_or_writes')}><VenetianMask size={10} /></span>}
               {/* Trailing meta grouped under ONE ml-auto: two sibling auto

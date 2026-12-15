@@ -56,6 +56,7 @@ from aiohttp import web
 
 from kiro_crew.agent_sdk import TURN_STOP_REASON_CANCELLED
 from kiro_crew.agent_sdk.drivers.acp_vocab import STOP_REASON_CANCEL_UNACKED
+from kiro_crew.dashboard import crew_api_chat_conversations as work_chats
 from kiro_crew.dashboard import crew_api_grant_turn
 from kiro_crew.dashboard import crew_api_idempotency as idempotency
 from kiro_crew.dashboard.card_send import CARD_ORIGIN_META_KEY
@@ -80,6 +81,7 @@ from kiro_crew.dashboard.crew_api_approvals import (
 )
 from kiro_crew.dashboard.crew_api_auth import OWNER_ONLY_PUBLIC_ROUTES
 from kiro_crew.dashboard.crew_api_conversations import (
+    CHAT_FIELD,
     CONVERSATIONS_KEY,
     OWNER,
     Caller,
@@ -854,9 +856,13 @@ def _continued(
     conversations: ConversationStore,
     store: ResponseStore,
     caller: Caller,
-) -> str:
+) -> tuple[str, dict[str, Any] | None]:
     """The prompt of a turn that continues *conversation_id*: its earlier turns as
-    context, then the request's own input. Blocks: it reads the records.
+    context, then the request's own input; and the conversation's chat, ``None`` when
+    it is not one. Blocks: it reads the records.
+
+    A chat's turns run in its own session, which holds what came before: the prompt
+    is the request's own input (``crew_api_chat_conversations``).
 
     Only the turns the conversation's own record lists are read, and each one's
     record must name this conversation, so no turn of another conversation is ever
@@ -867,10 +873,13 @@ def _continued(
     record = conversations.turn_started(conversation_id, caller, keep_turns=store.keep_with)
     if record is None:
         raise _no_conversation()
+    chat = record.get(CHAT_FIELD)
+    if chat is not None and record["model"] not in (None, parsed.model):
+        raise Refusal(409, "chat_bot_fixed", "the chat runs the Bot its earlier turns ran")
     messages: list[dict[str, str]] = []
     if parsed.instructions:
         messages.append({"role": "system", "content": parsed.instructions})
-    for response_id in record["turns"]:
+    for response_id in [] if chat is not None else record["turns"]:
         kept = store.load(response_id)
         if kept is None:
             raise Refusal(
@@ -900,7 +909,7 @@ def _continued(
             "the conversation's turns and this input are too large together; "
             "start a new conversation",
         )
-    return prompt
+    return prompt, chat
 
 
 def _turn_ended_events(
@@ -1214,12 +1223,12 @@ async def _respond_parsed(
         raise Refusal(409, "response_in_progress", "the conversation already has a turn running")
     try:
         try:
-            prompt = await asyncio.to_thread(
+            prompt, chat = await asyncio.to_thread(
                 _continued, parsed, conversation_id, conversations, store, caller
             )
         except OSError:
             raise _records_unreadable() from None
-        return await _run(request, parsed, prompt, items, conversation_id, caller, grant)
+        return await _run(request, parsed, prompt, items, conversation_id, caller, grant, chat)
     finally:
         # Every way out, a refusal, a failure and a cancelled handler included: a
         # conversation left taken would answer 409 until the gateway restarts.
@@ -1244,8 +1253,12 @@ async def _run(
     conversation_id: str | None,
     caller: Caller,
     grant: GrantTurn | None,
+    chat: dict[str, Any] | None = None,
 ) -> web.StreamResponse:
     """Run the one turn of a request on a session of its own, and answer it.
+
+    A turn of a *chat* runs in the chat's session instead, which stays when the turn
+    ends (``crew_api_chat_conversations``).
 
     *grant* is what a local grant's turn runs under, ``None`` for the owner's. Its
     session belongs to the grant (``crew_api_app_turn.grant_of``) and runs in the
@@ -1260,12 +1273,19 @@ async def _run(
     state: DashboardState = request.app["state"]
     store: ResponseStore = request.app[STORE_KEY]
     conversations: ConversationStore = request.app[CONVERSATIONS_KEY]
-    if state.live_slot_count() >= MAX_LIVE_SLOTS:
+    response_id = "resp_" + uuid.uuid4().hex
+    if chat is not None and grant is not None:
+        try:
+            slot = work_chats.slot_for_turn(state, chat, grant.claim)
+        except work_chats.ChatRefused as refused:
+            raise Refusal(refused.status, refused.code, refused.message) from None
+    elif chat is not None:
+        raise _no_conversation()
+    elif state.live_slot_count() >= MAX_LIVE_SLOTS:
         raise Refusal(
             429, "concurrency_limit", "too many sessions are live", extra={"limit": "turns"}
         )
-    response_id = "resp_" + uuid.uuid4().hex
-    if grant is None:
+    elif grant is None:
         slot = state.get_or_create_slot("resp-" + response_id.removeprefix("resp_"))
     else:
         slot = state.get_or_create_slot(
@@ -1273,8 +1293,9 @@ async def _run(
             app=grant.claim,
             memory_mode=session_memory_mode(grant.memory),
         )
-    # One request's session, removed when it returns: nobody views its card.
-    slot._dashboard_card_exempt = True
+    if chat is None:
+        # One request's session, removed when it returns: nobody views its card.
+        slot._dashboard_card_exempt = True
     slot.agent = parsed.model
     task: asyncio.Task[Any] | None = None
     started: str | None = None
@@ -1283,7 +1304,8 @@ async def _run(
     try:
         refusal = await _engine_refusal(request, state, slot)
         if refusal is not None:
-            _retract_failed_newborn(state, slot)
+            if chat is None:
+                _retract_failed_newborn(state, slot)
             raise refusal
         await _audit(request, response_id, slot.key, parsed.model, grant)
         # A request too large to keep starts no conversation: the conversation would
@@ -1419,7 +1441,7 @@ async def _run(
         task = slot.task or task
         if task is not None and not task.done():
             task.cancel()
-        if state._slots.pop(slot.key, None) is not None:
+        if chat is None and state._slots.pop(slot.key, None) is not None:
             _sync_dashboard_slots(state)
 
 
