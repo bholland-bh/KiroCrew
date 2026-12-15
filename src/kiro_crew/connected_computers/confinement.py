@@ -250,6 +250,53 @@ def _setenv_args_fd(env: Mapping[str, str]) -> int:
     return fd
 
 
+#: The child's first step inside the sandbox: it runs the command only when the
+#: folder mounted at the root is the one :func:`_checked_root` found. It then execs
+#: as bubblewrap would: SIGPIPE and SIGXFSZ at their defaults, bubblewrap's own
+#: environment (this interpreter may add a locale to its copy), and a file the
+#: kernel will not execute handed to the shell.
+_SAME_ROOT: Final[str] = (
+    "import errno, os, signal, sys\n"
+    "s = os.lstat(sys.argv[1])\n"
+    "if (s.st_dev, s.st_ino) != (int(sys.argv[2]), int(sys.argv[3])):\n"
+    "    os._exit(125)\n"
+    "for sig in (signal.SIGPIPE, signal.SIGXFSZ):\n"
+    "    signal.signal(sig, signal.SIG_DFL)\n"
+    "with open('/proc/self/environ', 'rb') as f:\n"
+    "    env = dict(v.split(b'=', 1) for v in f.read().split(b'\\0') if b'=' in v)\n"
+    "argv = sys.argv[4:]\n"
+    "try:\n"
+    "    os.execvpe(argv[0], argv, env)\n"
+    "except OSError as exc:\n"
+    "    if exc.errno != errno.ENOEXEC:\n"
+    "        raise\n"
+    "    os.execve('/bin/sh', ['/bin/sh', exc.filename, *argv[1:]], env)\n"
+)
+
+
+def _checked_root(root: str) -> tuple[int, int]:
+    """The ``(st_dev, st_ino)`` of the folder ``root`` names, no link followed on the way.
+
+    ``root`` is the real path consent stored, so a walk that meets a link has met a
+    folder replaced since then (B05). Path-only opens: a folder on the way needs
+    search permission, as for any lookup, and not read permission.
+    """
+    flags = getattr(os, "O_PATH", 0) | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        fd = os.open("/", flags)
+        try:
+            for part in root.split("/")[1:]:
+                nxt = os.open(part, flags, dir_fd=fd)
+                os.close(fd)
+                fd = nxt
+            info = os.fstat(fd)
+        finally:
+            os.close(fd)
+    except OSError as exc:
+        raise ConfinementUnavailable("the shared folder changed") from exc
+    return info.st_dev, info.st_ino
+
+
 class LinuxPlan:
     name = PLAN_LINUX
 
@@ -266,6 +313,7 @@ class LinuxPlan:
         reads: Sequence[str] = (),
         env: Mapping[str, str] = _NO_ENV,
     ) -> Confined:
+        dev, ino = _checked_root(root)
         out = [
             self.bwrap,
             "--die-with-parent",
@@ -296,7 +344,9 @@ class LinuxPlan:
         except BaseException:
             os.close(fd)
             raise
-        out += ["--seccomp", str(fd), "--args", str(env_fd), "--", *argv]
+        out += ["--seccomp", str(fd), "--args", str(env_fd), "--"]
+        # Bubblewrap binds the root by its name; the step refuses any other folder there.
+        out += [sys.executable, "-I", "-S", "-c", _SAME_ROOT, root, str(dev), str(ino), *argv]
         # Bubblewrap itself starts with the bare base environment; the child's
         # own settings arrive through ``--args`` and apply inside the sandbox.
         return Confined(out, child_env(scratch), root, pass_fds=(fd, env_fd))

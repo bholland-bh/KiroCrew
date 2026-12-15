@@ -21,6 +21,7 @@ import asyncio
 import json
 import os
 import secrets
+import signal
 import struct
 import sys
 from typing import Any
@@ -211,6 +212,42 @@ def test_r7_read_only_binds_are_mounted_after_the_writable_root(tmp_path):
         assert argv[argv.index("--chdir") + 1] == str(root)
     finally:
         confined.close()
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="requires Linux confinement")
+@pytest.mark.xdist_group(name="subprocess_spawn")
+def test_b05_the_child_runs_only_on_the_folder_that_was_checked(tmp_path):
+    import subprocess
+
+    gate = tmp_path.resolve() / "gate"
+    root, other, scratch = gate / "root", gate / "other", gate / "scratch"
+    for folder in (root, other, scratch):
+        folder.mkdir(parents=True)
+    report = ["sh", "-c", "grep SigIgn /proc/self/status > ran; env >> ran"]
+    plain = {"PATH": "/usr/bin:/bin"}
+
+    def child() -> list[str]:
+        confined = LinuxPlan("/usr/bin/bwrap", machine="x86_64").wrap(
+            report, root=str(root), scratch=str(scratch)
+        )
+        confined.close()
+        return confined.argv[confined.argv.index("--") + 1 :]
+
+    gate.chmod(0o311)  # an ancestor the user may search but not list
+    try:
+        unchanged, swapped = child(), child()
+        assert subprocess.run(unchanged, cwd=root, env=plain, check=False).returncode == 0
+    finally:
+        gate.chmod(0o755)
+    seen = (root / "ran").read_text(encoding="utf-8").splitlines()
+    ignored = int(seen[0].split()[1], 16)
+    assert not ignored & (1 << (signal.SIGPIPE - 1) | 1 << (signal.SIGXFSZ - 1))
+    assert not any(line.startswith("LC_") for line in seen[1:])
+    # Between the check and the mount, the root's name comes to lead elsewhere.
+    root.rename(gate / "moved")
+    root.symlink_to(other)
+    assert subprocess.run(swapped, cwd=root, env=plain, check=False).returncode != 0
+    assert not (other / "ran").exists()
 
 
 @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="requires Linux confinement")
