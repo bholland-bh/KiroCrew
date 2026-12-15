@@ -254,6 +254,29 @@ def test_array_form_hooks_the_file_lacks_are_put_back_or_held(layout, persisted)
     assert _ledger(mates)[HELD_KEY]["zxc"]["rules"]
 
 
+#: A ``preToolUse`` hook written as a hook document (the array form) with a ``*``
+#: matcher, and the object-form entry the carry writes for it.
+_ARRAY_HOOK = {
+    "name": "guard",
+    "trigger": "preToolUse",
+    "matcher": "*",
+    "action": {"type": "command", "command": "guard"},
+    "timeout": 5,
+}
+_CARRIED_HOOK = {"command": "guard", "matcher": "*", "timeout_ms": 5000}
+
+
+def test_a_bot_moved_without_its_array_form_hooks_gets_them_back_with_no_hold(layout, persisted):
+    user, mates = layout
+    cfg = _moved_before(user, mates, _old(hooks=[_ARRAY_HOOK]), _MOVED_FILE)
+    persisted(cfg)
+
+    assert restore_dropped_policy(cfg) == ["zxc"]
+
+    assert _file(mates, "zxc")["hooks"] == {"preToolUse": [_CARRIED_HOOK]}
+    assert "zxc" not in (_ledger(mates).get(HELD_KEY) or {})
+
+
 def test_a_bot_the_migration_moves_now_is_not_repaired_at_the_next_start(layout, persisted):
     from kiro_crew.config.loader import KiroCrewAgentConfig
     from kiro_crew.mate_config_migration import migrate_existing_crewmates
@@ -636,6 +659,34 @@ def test_a_bot_an_earlier_recheck_left_with_the_asks_is_cleaned_once(layout, per
     assert _ledger(mates)[ASKS_KEY] == ["zxc"]
     before = (mates / "zxc.json").read_bytes()
     restore_dropped_policy(cfg)
+    assert (mates / "zxc.json").read_bytes() == before
+
+
+def test_a_bot_held_on_every_call_for_array_form_hooks_is_rechecked_once(layout, persisted):
+    """The every-call recheck already listed such a Bot and kept its hold, so the
+    hooks recheck runs under its own marker."""
+    from kiro_crew.mate_held_rules import _ASKABLE, ANY
+    from kiro_crew.mate_policy_repair import ASKS_KEY, RESPLIT_KEY
+
+    user, mates = layout
+    asks = [{"capability": c, "effect": "ask"} for c in sorted(_ASKABLE)]
+    moved = {**_MOVED_FILE, "permissions": {"rules": asks}}
+    cfg = _moved_before(user, mates, _old(hooks=[_ARRAY_HOOK]), moved)
+    persisted(cfg)
+    ledger = _ledger(mates)
+    ledger.update({CHECKED_KEY: ["zxc"], RESPLIT_KEY: ["zxc"], ASKS_KEY: ["zxc"]})
+    hold = [{"text": "its preToolUse hook on *", "capability": ANY}]
+    ledger[HELD_KEY] = {"zxc": {"member_id": "zxc", "rules": hold}}
+    (mates.parent / "migrated.json").write_text(json.dumps(ledger), encoding="utf-8")
+
+    assert restore_dropped_policy(cfg) == ["zxc"]
+
+    after = _ledger(mates)
+    assert "zxc" not in (after.get(HELD_KEY) or {})
+    assert after["held_array_hooks_rechecked"] == ["zxc"]
+    assert _file(mates, "zxc") == {**_MOVED_FILE, "hooks": {"preToolUse": [_CARRIED_HOOK]}}
+    before = (mates / "zxc.json").read_bytes()
+    assert restore_dropped_policy(cfg) == []
     assert (mates / "zxc.json").read_bytes() == before
 
 
