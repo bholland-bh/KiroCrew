@@ -1917,6 +1917,14 @@
       "guidable": true
     },
     {
+      "id": "developer.channel-servers-slack-v2",
+      "label": "Channel servers (Slack v2)",
+      "tab": "developer",
+      "route": "/settings/developer/feature-previews?highlight=developer.channel-servers-slack-v2",
+      "hint": "Runs the channel servers in channel_servers.servers when the gateway starts, so restart to apply a change. Each bot named there gets that app's chat tools and messages. Off, none run and the built-in Slack works as before.",
+      "guidable": true
+    },
+    {
       "id": "developer.chat-on-a-crew",
       "label": "Chat on a crew",
       "tab": "developer",

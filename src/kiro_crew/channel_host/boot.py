@@ -1,0 +1,136 @@
+"""Start and stop the channel host from the gateway.
+
+Called once the built-in channel transports have started, and again at exit.
+With the ``channel_servers`` Feature Preview off (the default) neither does
+anything, and the built-in channels never depend on this package.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from collections.abc import Callable
+from typing import Any
+
+logger = logging.getLogger(__name__)
+
+#: The data-home folder holding the key files, cursors and each server's state.
+STATE_DIRNAME = "channel-host"
+
+#: ``dashboard.feature_previews.<this>``: the host's on/off switch, read at start.
+PREVIEW_NAME = "channel_servers"
+
+
+async def start_channel_host(orch: Any, permitted: Callable[[str], bool]) -> None:
+    """Start the host as a detached task on *orch*; a no-op when off or already running.
+
+    *permitted* is the gateway's ``channels`` governance gate, asked with each
+    server's ``channel_type`` (its name when unset), so a policy that denies a
+    chat app by name denies every channel server of that app, however many bots
+    it runs.
+    """
+    task = getattr(orch, "_channel_host_task", None)
+    if task is not None and not task.done():
+        return
+    from kiro_crew.edition_locks import preview_on
+
+    root = getattr(orch, "_cfg", None)
+    cfg = getattr(root, "channel_servers", None)
+    # shortcut: read at start only, so a switch takes effect after a restart (its
+    # Settings row says so); a live start/stop needs the dashboard to reach the
+    # orchestrator, which config_watch cannot today.
+    if cfg is None or root is None or not preview_on(PREVIEW_NAME, root):
+        return
+    from kiro_crew.channel_host.approvals_gateway import GatewayApprovals
+    from kiro_crew.channel_host.deliver import deliver_to_session, event_text
+    from kiro_crew.channel_host.host import ChannelHost
+    from kiro_crew.channel_host.settings import parse_servers
+    from kiro_crew.config.paths import config_dir
+    from kiro_crew.mcp_gateway.secret_uri import resolve_secret_uris
+
+    specs = parse_servers(cfg.servers)
+    allowed = await asyncio.to_thread(lambda: [s for s in specs if permitted(s.policy_member)])
+    for s in specs:
+        if s not in allowed:
+            logger.warning(
+                "channel host: server %r (%s) is not permitted by the channels policy",
+                s.name,
+                s.policy_member,
+            )
+    if not allowed:
+        logger.info("channel host: on, but no server to run")
+        return
+    home = config_dir()
+
+    def resolve_env(env: dict[str, str]) -> dict[str, str]:
+        return resolve_secret_uris(env, home, subject="channel server")[0]
+
+    from kiro_crew.channel_host.posture_gate import conversation_permitted
+
+    members = {s.name: s.policy_member for s in allowed}
+
+    async def deliver(server: str, bot: str, session_key: str, event: dict[str, Any]) -> bool:
+        # Asked per message, as the built-in channels do: a deny added after the
+        # start holds new messages without a restart (the cursor stays put).
+        if not await asyncio.to_thread(permitted, members[server]):
+            logger.info("channel host: %s is denied by the channels policy; held", server)
+            return False
+        conversation = str(event.get("data", {}).get("conversation_id") or "")
+        if conversation and not await asyncio.to_thread(
+            conversation_permitted, members[server], conversation
+        ):
+            # Dropped, as the built-in channel drops a message from a conversation
+            # the policy's posture does not list: taken, never delivered.
+            logger.info("channel host: %s conversation refused by the policy; dropped", server)
+            return True
+        return await deliver_to_session(
+            lambda: orch.dashboard_state, session_key, event_text(server, event)
+        )
+
+    async def bot_permitted(session: str, member: str) -> bool:
+        # The two gates the core send_message tool asks, for the bot's own session.
+        from kiro_crew.mcp_core_parts.governance import (
+            _vet_channel_governance,
+            _vet_messaging_governance,
+        )
+
+        def ask() -> bool:
+            return (
+                _vet_messaging_governance(session, "channel_server") is None
+                and _vet_channel_governance(session, member, "channel_server") is None
+            )
+
+        return await asyncio.to_thread(ask)
+
+    async def permitted_now(server: str) -> bool:
+        # Asked at each click, so a policy change since the start counts.
+        return await asyncio.to_thread(permitted, server)
+
+    host = ChannelHost(
+        allowed,
+        home / STATE_DIRNAME,
+        deliver,
+        resolve_env,
+        GatewayApprovals(lambda: orch.dashboard_state),
+        permitted_now,
+        bot_permitted,
+    )
+
+    async def _run() -> None:
+        try:
+            await host.run()
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("channel host stopped")
+
+    orch._channel_host_task = asyncio.create_task(_run(), name="channel-host")
+    logger.info("channel host: running %d server(s)", len(allowed))
+
+
+async def stop_channel_host(orch: Any) -> None:
+    task = getattr(orch, "_channel_host_task", None)
+    if task is None or task.done():
+        return
+    task.cancel()
+    await asyncio.gather(task, return_exceptions=True)

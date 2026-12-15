@@ -2852,6 +2852,18 @@ export const SETTINGS_REGISTRY: SettingEntry[] =
     "configKey": "dashboard.dynamic_dashboard_cards"
   },
   {
+    "id": "developer.channel-servers-slack-v2",
+    "label": "Channel servers (Slack v2)",
+    "labelKey": "pages.developer.featurePreviewsTab.channel_servers",
+    "hint": "Runs the channel servers in channel_servers.servers when the gateway starts, so restart to apply a change. Each bot named there gets that app's chat tools and messages. Off, none run and the built-in Slack works as before.",
+    "tab": "developer",
+    "type": "toggle",
+    "occurrence": 1,
+    "params": {
+      "sub": "feature-previews"
+    }
+  },
+  {
     "id": "developer.chat-on-a-crew",
     "label": "Chat on a crew",
     "labelKey": "pages.developer.featurePreviewsTab.chat_on_a_crew",

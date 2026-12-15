@@ -206,6 +206,13 @@ describe('LTS: Feature Previews off', () => {
     for (const entry of entries) expect(settingEntryOffered(entry, GOVERNANCE)).toBe(false)
   })
 
+  it('Settings search offers no Channel servers (Slack v2) card', () => {
+    const entry = SETTINGS_REGISTRY.find(e => e.id === 'developer.channel-servers-slack-v2')
+    expect(entry).toBeDefined()
+    lockLts()
+    expect(entry && settingEntryOffered(entry, GOVERNANCE)).toBe(false)
+  })
+
   it('Settings search offers no Worker status under the reply card', () => {
     const entry = SETTINGS_REGISTRY.find(e => e.id === 'developer.worker-status-under-the-reply')
     expect(entry).toBeDefined()

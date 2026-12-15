@@ -13661,6 +13661,8 @@
         "dashboard_stale_wake_desc": "Avvia un breve turno nella chat del bot per aggiornare un campo scaduto, anche con i check-in disattivati. Ogni turno usa crediti. Succede al massimo una volta per bot ogni 30 minuti.",
         "bridge_approvals": "Invia le approvazioni in attesa alle app di chat",
         "bridge_approvals_desc": "Invia una nota alle app di chat del tuo bridge di notifiche quando uno strumento chiede un’approvazione o un agente fa una domanda. La campanella della dashboard non suona per questo. Su Slack, rispondi con i pulsanti della nota. Su Telegram, Discord o Webex, rispondi approve, deny o il numero di una risposta. Rispondi a tutto il resto nella dashboard.",
+        "channel_servers": "Server di canale (Slack v2)",
+        "channel_servers_desc": "Avvia i server di canale elencati in channel_servers.servers all'avvio del gateway, quindi una modifica richiede un riavvio. Ogni bot indicato lì riceve gli strumenti di chat di quell'app, e i nuovi messaggi arrivano nella chat del bot. Disattivato, nessun server di canale si avvia e lo Slack integrato funziona come prima.",
         "chat_runtime_sharing": "Condivisione del runtime ACP",
         "chat_runtime_sharing_desc": "Le nuove chat su un harness attivo qui sotto condividono un programma in background per risparmiare memoria. Rispondono nello stesso momento e non vedono i messaggi delle altre. Se il programma si ferma, tutte le sue chat si riavviano.",
         "chat_runtime_sharing_harness_kas": "Chat che usano Kiro Agent",

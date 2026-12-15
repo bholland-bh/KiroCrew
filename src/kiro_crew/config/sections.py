@@ -247,6 +247,7 @@ from kiro_crew.config.sections_browser import (  # noqa: F401
     live_max_fps_resolution,
     live_quality_resolution,
 )
+from kiro_crew.config.sections_channel_servers import ChannelServersConfig  # noqa: F401
 from kiro_crew.config.sections_channels import (  # noqa: F401
     _WHATSAPP_GROUP_COOLDOWN_DEFAULT,
     _WHATSAPP_GROUP_MODES,

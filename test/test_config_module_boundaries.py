@@ -432,6 +432,7 @@ _OWNER_CONFIG_IMPORTS = {
         "kiro_crew.config.resolution",
         "kiro_crew.config.section_builders",
         "kiro_crew.config.sections",
+        "kiro_crew.config.sections_channel_servers",
         "kiro_crew.config.superseded_defaults",
         "kiro_crew.config.validation",
         "kiro_crew.config.windows_exec_adoption",
