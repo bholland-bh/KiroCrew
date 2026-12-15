@@ -52,6 +52,20 @@ jobs:
         with:
           python-version: "3.12"
 
+      # The Slack channel server's Rust build (channel-servers/slack-rs) goes into
+      # each platform wheel, built on the host it is for. Same toolchain action and
+      # pin as the kc_native lane in ci.yml.
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # default-branch tip 2026-10-16
+        with:
+          toolchain: stable
+
+      - name: Build the Slack channel server (Rust)
+        working-directory: channel-servers/slack-rs
+        run: |
+          set -euo pipefail
+          cargo build --release --locked
+          test -x target/release/kirocrew-channel-slack
+
       - name: Download the pure wheel
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -67,12 +81,13 @@ jobs:
           [ "${#PURE[@]}" -eq 1 ] && [ -f "${PURE[0]}" ] || { echo "::error::expected one pure wheel in dist/"; exit 1; }
           python -m venv "$RUNNER_TEMP/kc"
           "$RUNNER_TEMP/kc/bin/pip" install --quiet "${PURE[0]}"
-          "$RUNNER_TEMP/kc/bin/python" scripts/kas_platform_wheel.py build "${PURE[0]}" --tag "$TAG" --out platform-dist
+          "$RUNNER_TEMP/kc/bin/python" scripts/kas_platform_wheel.py build "${PURE[0]}" --tag "$TAG" --out platform-dist \
+            --channel-slack-bin channel-servers/slack-rs/target/release/kirocrew-channel-slack
 
       - name: Gate - the wheel carries the pinned engine
         run: |
           set -euo pipefail
-          "$RUNNER_TEMP/kc/bin/python" scripts/kas_platform_wheel.py verify platform-dist/*.whl
+          "$RUNNER_TEMP/kc/bin/python" scripts/kas_platform_wheel.py verify --channel-slack-bin platform-dist/*.whl
 
       - name: Gate - a clean install runs the engine inside the wheel
         run: |

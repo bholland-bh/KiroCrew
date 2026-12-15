@@ -27,6 +27,18 @@ approval buttons. Its unit tests are `test/channel_slack/`; the end-to-end runs
 against a fake Slack, and the live scripts a person runs against real Slack, are in
 `scripts/channel_slack/`.
 
+`channel-servers/slack-rs/` is a Rust build of the same server: the same
+environment, tools, schemas, `inbox.json` queue and Socket Mode journal, so either
+can take over the other's state directory, in about 5 MB resident against about
+70 MB. Each platform wheel (`build-platform-wheels.yml`: Linux x86_64 and aarch64,
+macOS arm64 and x86_64) carries it at `kirocrew_channel_slack/bin/kirocrew-channel-slack`
+(`scripts/kas_platform_wheel.py --channel-slack-bin`), and `python -m
+kirocrew_channel_slack` execs it when it is there and executable. Where none ships
+(the pure wheel, Windows, a source checkout) or `CHANNEL_SLACK_PYTHON=1` is set, the
+Python server runs, so an entry's `command` is the same everywhere.
+`channel-slack-rs.yml` checks the crate's format, lint and tests on every change to
+it; the e2e scripts run it when `SERVER_COMMAND` holds its argv as a JSON list.
+
 ## What the bot sees
 
 A bot gets a channel's tools only when its agent spec lists the stdio facade for
