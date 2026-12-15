@@ -14,6 +14,8 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from kiro_crew.mcp_tools.catalog import loaded_binding
+
 logger = logging.getLogger("kiro_crew.mcp_tools.permissions")
 
 #: The tool's name. ``slack.permission_cards.TOOL_NAME`` is the same word.
@@ -133,4 +135,7 @@ def _somebody_is_listed() -> bool:
 
 def advertised() -> list[dict[str, Any]]:
     """The tool while somebody is on the Slack shared list, else nothing."""
-    return schemas() if _somebody_is_listed() else []
+    listed = loaded_binding(
+        "kiro_crew.mcp_tools.permissions", "_somebody_is_listed", _somebody_is_listed
+    )
+    return schemas() if listed() else []

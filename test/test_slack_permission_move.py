@@ -129,7 +129,7 @@ def world(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
 
     monkeypatch.setattr(permission_lessons, "owner_lessons", lambda state: list(lessons))
     monkeypatch.setattr(permission_lessons, "remove_owner_lesson", _remove)
-    monkeypatch.setattr(handler, "slack_cfg", lambda orch=None: cfg)
+    monkeypatch.setattr(handler, "_orch_cfg", cfg)
     monkeypatch.setattr(handler, "is_owner", lambda user: user == OWNER)
     monkeypatch.setattr(handler, "get_dashboard_state", lambda: MagicMock(_slots={}))
     monkeypatch.setattr(surface, "slack", lambda: slack)

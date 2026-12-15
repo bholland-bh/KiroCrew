@@ -20,6 +20,7 @@ from kiro_crew import mcp_core
 from kiro_crew.mcp_tools.catalog.permissions import (  # noqa: F401
     NOT_OWNER_TURN_TEXT,
     TOOL_NAME,
+    _somebody_is_listed,
     schemas,
 )
 

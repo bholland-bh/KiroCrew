@@ -105,7 +105,7 @@ def world(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     state = MagicMock()
     state._slots = {}
     log = MagicMock()
-    monkeypatch.setattr(handler, "slack_cfg", lambda orch=None: cfg)
+    monkeypatch.setattr(handler, "_orch_cfg", cfg)
     monkeypatch.setattr(handler, "is_owner", lambda user: user == OWNER)
     monkeypatch.setattr(handler, "get_dashboard_state", lambda: state)
     monkeypatch.setattr(surface, "slack", lambda: slack)
@@ -431,6 +431,8 @@ async def _route_linked(world: SimpleNamespace, user: str, turn: asyncio.Event) 
     listed = (ANA_ID, SAM_ID)
     with (
         patch.object(handler, "_dashboard_state", ds),
+        # The route reads channel settings the made-up sharing config does not hold.
+        patch.object(handler, "_orch_cfg", None),
         patch.object(handler, "is_allowed_user", side_effect=lambda u: u == OWNER),
         patch.object(handler, "is_shared_user", side_effect=lambda u: u in listed),
         patch.object(handler, "is_shared_listed", side_effect=lambda u: u in listed),
