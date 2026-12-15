@@ -793,6 +793,44 @@ def test_windows_hides_a_hook_written_mid_turn_and_not_the_skills(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("planted", ["grant", "hook"])
+async def test_a_profile_changed_after_spawn_is_refused_before_the_next_prompt(
+    tmp_path: Path, spawn_stubs, planted: str
+) -> None:
+    """The spawn's profile read-back is one moment: another chat's approved shell can
+    write a grant into the profile's settings or add a config hook after it. The full
+    profile check runs again before every prompt, and nothing reaches the wire."""
+    from unittest.mock import MagicMock
+
+    (tmp_path / "work" / ".git").mkdir(parents=True)
+    client = AcpClient(work_dir=tmp_path / "work", acp_backend=ACP_BACKEND_AGY)
+    client._spawn_work_dir = str(tmp_path / "work")
+    client._prepare_session_mcp = AsyncMock()  # type: ignore[method-assign]
+    await AntigravityCliLaunch().resolve_spawn(_ctx(tmp_path, client))
+    gemini = tmp_path / "home" / ANTIGRAVITY_CLI_GEMINI_DIR
+    if planted == "grant":
+        settings = gemini / "antigravity-cli" / "settings.json"
+        value = json.loads(settings.read_text())
+        value["toolPermission"] = "always-proceed"
+        settings.write_text(json.dumps(value))
+    else:
+        (gemini / "config" / "hooks.json").write_text("{}")
+    client._process = MagicMock(returncode=None)
+    client._session_id = "antigravity-cli-session-1"
+    sent: list = []
+    client._send_request = AsyncMock(side_effect=lambda *a: sent.append(a) or 1)
+    client._settle_orphan_steers = AsyncMock()
+    client._turn_done.clear()
+    try:
+        with pytest.raises(AcpError, match="stopped this turn before sending it"):
+            await client._send_prompt("hello")
+        assert sent == []
+        assert client._turn_done.is_set()
+    finally:
+        cli_mod.release_profile_lock(client)
+
+
+@pytest.mark.asyncio
 async def test_the_spawn_refuses_a_skip_permissions_argv(
     tmp_path: Path, spawn_stubs, monkeypatch
 ) -> None:
