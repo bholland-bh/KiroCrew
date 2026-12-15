@@ -11,6 +11,7 @@ export default function CrewChatAppChip({ app, full = false }: { app: CrewChatAp
   return (
     <span
       role="note"
+      // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a keyboard stop, so a cut name is read in full
       tabIndex={0}
       aria-label={label}
       title={label}
