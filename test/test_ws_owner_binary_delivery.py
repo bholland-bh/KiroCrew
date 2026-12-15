@@ -175,3 +175,35 @@ async def test_the_state_facade_forwards_host_owner_delivery(
     assert await slots_push.deliver_ws_host_owners_bytes(state, b"x") == 1  # type: ignore[arg-type]
     assert await slots_push.deliver_ws_host_owners(state, "t", {"a": 1}) == 1  # type: ignore[arg-type]
     assert sent == [b"x", ("t", {"a": 1})]
+
+
+async def test_a_whole_frame_goes_to_the_host_owner_alone_as_sent() -> None:
+    """The desktop agent's state frame keeps its own shape and skips a teammate's socket."""
+    import json
+
+    hub, owner = _hub()
+    host, teammate, viewer = _Socket(), _teammate_socket(), _Socket()
+    owner._ws_clients.extend([host, teammate, viewer])
+    owner._owner_ws_clients.update({host, teammate})
+    frame = {"type": "desktop_agent_state", "state": {"available": True}}
+    assert await hub.deliver_ws_host_owners_frame(frame) == 1
+    assert [json.loads(text) for text in host.sent_text] == [frame]
+    assert teammate.sent_text == [] and viewer.sent_text == []
+    assert host.sent_bytes == []
+
+
+async def test_the_state_facade_forwards_a_whole_frame(monkeypatch: pytest.MonkeyPatch) -> None:
+    sent: list[object] = []
+
+    class _Hub:
+        async def deliver_ws_host_owners_frame(self, frame: dict) -> int:
+            sent.append(frame)
+            return 1
+
+    cls = dashboard_state.DashboardState
+    assert cls.deliver_ws_host_owners_frame is slots_push.deliver_ws_host_owners_frame
+    monkeypatch.setattr(state_facade, "_websocket_for", lambda _s: _Hub())
+    state = SimpleNamespace()
+    frame = {"type": "t", "state": {}}
+    assert await slots_push.deliver_ws_host_owners_frame(state, frame) == 1  # type: ignore[arg-type]
+    assert sent == [frame]

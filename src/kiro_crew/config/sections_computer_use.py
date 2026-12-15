@@ -2,7 +2,9 @@
 
 The switch that turns computer use on is not a field here; the class docstring says
 why. ``computer_use.live`` is the owner's live view of the driven window, a display
-preference read like ``browser.live``. An owner of the :mod:`kiro_crew.config.sections` facade; it never imports the
+preference read like ``browser.live``. ``computer_use.desktop_agent`` holds the desktop
+agent panel's preferences; the desktop agent's screenshot switch is a keystone leaf, not
+a field here. An owner of the :mod:`kiro_crew.config.sections` facade; it never imports the
 facade. ``config.integration_sections`` re-exports ``ComputerUseConfig``, so code that
 imports it from there keeps the same class.
 """
@@ -89,6 +91,62 @@ class ComputerUseLiveConfig:
         )
 
 
+#: How the desktop agent carries out a request. ``auto`` works as ``plan`` until the
+#: other modes ship; the value is stored as chosen.
+COMPUTER_USE_DESKTOP_AGENT_MODES = ("auto", "plan", "realtime")
+COMPUTER_USE_DESKTOP_AGENT_MODE_DEFAULT = "auto"
+
+
+def computer_use_desktop_agent_mode_resolution(value: object) -> str:
+    """The mode ``computer_use.desktop_agent.mode`` of *value* names. Pure; never raises.
+
+    Case and surrounding space are ignored; anything that names no mode reads as the
+    default.
+    """
+    if isinstance(value, str):
+        folded = value.strip().lower()
+        if folded in COMPUTER_USE_DESKTOP_AGENT_MODES:
+            return folded
+    return COMPUTER_USE_DESKTOP_AGENT_MODE_DEFAULT
+
+
+@dataclass
+class ComputerUseDesktopAgentConfig:
+    """``computer_use.desktop_agent``: the desktop agent panel's preferences.
+
+    Preferences, not an enable or a scope: neither grants a capability. Whether the
+    desktop agent's results carry screenshots is the keystone
+    ``desktop_agent_screenshots`` leaf, never a field here, for the same reason
+    :class:`ComputerUseConfig` holds no ``enabled``. Both fields apply live.
+    """
+
+    mode: str = field(
+        default=COMPUTER_USE_DESKTOP_AGENT_MODE_DEFAULT,
+        metadata=_meta(
+            "Desktop agent mode",
+            "How the desktop agent carries out a request.",
+            enum=list(COMPUTER_USE_DESKTOP_AGENT_MODES),
+        ),
+    )
+    speak_replies: bool = field(
+        default=False,
+        metadata=_meta("Speak replies", "Read the desktop agent's replies aloud."),
+    )
+
+    @classmethod
+    def from_raw(cls, section: object) -> "ComputerUseDesktopAgentConfig":
+        """Build from a raw ``computer_use.desktop_agent`` dict; a non-dict builds the defaults.
+
+        A value that is not a real ``true`` reads as off.
+        """
+        if not isinstance(section, dict):
+            return cls()
+        return cls(
+            mode=computer_use_desktop_agent_mode_resolution(section.get("mode")),
+            speak_replies=_safe_bool(section.get("speak_replies"), False),
+        )
+
+
 @dataclass
 class ComputerUseConfig:
     """Computer-use DISPLAY and LIMIT knobs — deliberately no ``enabled`` field.
@@ -170,5 +228,12 @@ class ComputerUseConfig:
         metadata=_meta(
             "Live view",
             "The owner's live view of the window the agent drives.",
+        ),
+    )
+    desktop_agent: ComputerUseDesktopAgentConfig = field(
+        default_factory=ComputerUseDesktopAgentConfig,
+        metadata=_meta(
+            "Desktop agent",
+            "The desktop agent panel's preferences.",
         ),
     )

@@ -23487,5 +23487,72 @@
     "task_optional": "Tarefa (opcional)",
     "type_task": "Digite uma tarefa para ver o que ela recupera.",
     "with_message": "Com esta mensagem"
+  },
+  "desktopAgent": {
+    "ask": "Pergunte ao {{productName}}",
+    "panel": {
+      "steps": "Etapas",
+      "deny": "Recusar",
+      "allow": "Permitir",
+      "pause": "Pausar",
+      "resume": "Retomar",
+      "stop": "Parar",
+      "new": "Novo",
+      "send": "Enviar",
+      "state_failed": "Não foi possível conectar ao {{productName}}",
+      "allow_mic": "Permita o microfone nas Configurações",
+      "typing": "Digitação",
+      "voice": "Voz",
+      "busy": "Ainda trabalhando no pedido anterior",
+      "computer_use_off": "Ative o Computer Use nas Configurações",
+      "send_failed": "Não foi possível enviar. Tente de novo.",
+      "action_failed": "Não foi possível fazer isso. Tente de novo.",
+      "status_listening": "Ouvindo",
+      "status_unavailable": "Indisponível neste Mac",
+      "status_paused": "Em pausa",
+      "status_working_in": "Trabalhando em {{app}}",
+      "status_working": "Trabalhando",
+      "status_stopped": "Parado",
+      "status_done": "Concluído",
+      "voice_off": "Ative a entrada de voz nas Configurações",
+      "voice_unavailable": "Configure a entrada de voz nas Configurações"
+    },
+    "step": {
+      "an_app": "um app",
+      "list_apps": "Ver os apps abertos",
+      "launch_app": "Abrir {{app}}",
+      "get_state": "Olhar {{app}}",
+      "click": "Clicar em {{app}}",
+      "drag": "Arrastar em {{app}}",
+      "type_text": "Digitar em {{app}}",
+      "press_key": "Pressionar {{key}} em {{app}}",
+      "press_a_key": "Pressionar uma tecla em {{app}}",
+      "set_value": "Preencher um campo em {{app}}",
+      "scroll": "Rolar em {{app}}",
+      "perform_action": "Usar um controle em {{app}}"
+    },
+    "shortcut": {
+      "turn_on": "Ativar",
+      "error_reserved": "Outro atalho já usa esta combinação",
+      "error_unavailable": "O macOS não aceitou este atalho",
+      "error_invalid": "Não é um atalho válido"
+    },
+    "card": {
+      "done": "Concluído",
+      "step_mic": "Permitir o microfone",
+      "allow": "Permitir",
+      "mic_click_again": "Clique em Permitir de novo",
+      "mic_unavailable": "Indisponível neste Mac",
+      "mic_denied": "Ative o microfone nos Ajustes do Sistema",
+      "step_accessibility": "Permitir a acessibilidade",
+      "check_failed": "Não foi possível executar a verificação",
+      "step_computer_use": "Ativar o Computer Use",
+      "show_switch": "Mostrar a chave",
+      "step_shortcut": "Escolher um atalho",
+      "share_screenshots": "Compartilhar capturas de tela",
+      "share_screenshots_tip": "Desativado: só o texto na tela sai deste Mac",
+      "speak_replies": "Ler as respostas em voz alta",
+      "save_failed": "Não foi possível salvar. Tente de novo."
+    }
   }
 }

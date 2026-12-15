@@ -1063,6 +1063,34 @@ Any tool Kiro Crew gates asks the person first during this turn, even if the thr
 trusts. A tool the agent's own spec pre-allows (`allowedTools`) never reaches that gate
 and runs as usual.
 
+## Desktop agent request
+
+The desktop agent panel's ask (`POST /api/computer-use/desktop-agent/ask`) seats one
+pending-context entry on the desktop chat before the person's words are sent:
+
+```
+[Desktop agent request]
+The person's next message is a request to act on their desktop, sent from the desktop agent panel. Act on the front app below unless they name another.
+Front app: <name>
+Front window: <title, or unknown>
+Screen: on-screen text only | screenshots on
+```
+
+- Defined and built in `dashboard/handlers/computer_use_desktop_agent.py`
+  (`DESKTOP_AGENT_REQUEST_PREFIX`, `request_entry_text`).
+- It is a pending-context entry (source `desktop agent`, ephemeral, ten minutes at
+  most), not a turn: it rides the person's next message, which a person typed. It
+  starts nothing on its own and is not mirrored as user input.
+- The app name and the window title are the app's text: each is redacted, folded
+  onto one line, and the title is cut at 120 characters. A title the credential
+  screen refuses is left out and the entry is seated without it.
+
+**How to treat it:** the next message is the person's request; the entry tells you
+which app they were looking at and whether screenshots reach you. It grants nothing:
+the app is a hint the window list confirms, and the refusals of a desktop run (Stop,
+Pause, the person using the mouse or keyboard) still hold. See the `computer-use`
+skill and [computer-use](../modules/computer-use.md#the-desktop-agent-macos).
+
 ## Other injected envelopes
 
 These carry no `injected_turns.py` prefix constant, so they are classified by their own

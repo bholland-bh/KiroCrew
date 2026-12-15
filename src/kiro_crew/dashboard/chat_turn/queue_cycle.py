@@ -825,6 +825,17 @@ def _end_computer_use_live_turn(slot: _ChatSlot) -> None:
         logger.debug("computer use live turn_ended failed", exc_info=True)
 
 
+def _end_desktop_agent_turn(slot: _ChatSlot) -> None:
+    """End the desktop agent's run when its chat's turn ends, so the panel shows done."""
+    try:
+        from kiro_crew.computer_use.desktop_agent import hold
+        from kiro_crew.dashboard.chat_utils_slots import effective_session_key
+
+        hold.get_hold().turn_ended(effective_session_key(slot))
+    except Exception:  # noqa: BLE001 - the panel never fails the turn's hand-off
+        logger.debug("desktop agent turn_ended failed", exc_info=True)
+
+
 async def _end_turn_tail(
     state: DashboardState,
     slot: _ChatSlot,
@@ -955,6 +966,8 @@ async def _end_turn_tail(
         # The Computer Use live stream reads the same end: a session drives only
         # while its turn is open.
         _end_computer_use_live_turn(slot)
+        # So does the desktop agent's run: a running run is done when its turn ends.
+        _end_desktop_agent_turn(slot)
     # A monitor wake ends its turn too, once it reached the provider: a wake its
     # gates refused ran nothing and must not replace a report already pending.
     if turn_exit.depth == 0 or (turn_exit.monitor_wake and turn_exit.reached_provider):

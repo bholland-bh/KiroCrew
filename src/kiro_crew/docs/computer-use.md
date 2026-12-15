@@ -600,6 +600,34 @@ yourself without this setting, `caffeinate -d` in Terminal keeps the display on 
 you stop it, and the Mac's Lock Screen settings choose when the screen saver starts
 and the display turns off.
 
+## The desktop agent (Mac)
+
+On a Mac you can ask Kiro Crew to act on the app in front of you from a small panel
+over that app, without switching to the dashboard. Computer Use must be on, and the
+panel comes with the Kiro Crew desktop app when it runs its own gateway: set it up in
+Settings, then press your shortcut or choose **Ask Kiro Crew** from the menu bar icon.
+
+- **Asking.** The panel names the app in front, other than Kiro Crew. What you type
+  goes to the desktop agent's own chat, which you also find in the dashboard and in
+  History, so you can read it there, follow up, or approve a tool call. Ask while it
+  is still working and the panel says it is busy.
+- **What it sees.** By default the agent reads the app's on-screen text only, through
+  the accessibility layer: no screenshot is taken and none reaches a live view.
+  Screenshots are a separate switch, off by default, that only you can turn on; an
+  agent cannot.
+- **You stay in charge.** **Pause** and **Stop** take effect on the agent's next
+  action; Stop also ends its turn. Click or type in the app it is using and the run
+  pauses until you resume it. While you use the mouse or keyboard, the agent does not
+  move the pointer; it presses controls through the accessibility layer instead, or
+  waits. Reading the screen goes on while it is paused.
+- **Only you.** The panel answers only this computer's owner on this computer. A
+  Shared Crew teammate, an app and the agent's own tools are refused, and on Windows
+  and Linux the panel is not offered.
+- **Preferences.** `computer_use.desktop_agent.mode` and
+  `computer_use.desktop_agent.speak_replies` in `config.json` hold the panel's mode and
+  whether it reads replies aloud. Today every request runs as a plan of steps,
+  whatever the mode says.
+
 ## Troubleshooting
 
 **I turned the permission on, but the Mac card still says it is missing.**

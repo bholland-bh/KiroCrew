@@ -913,6 +913,16 @@ class WebSocketHub:
         """``deliver_ws_owners_bytes`` to the host owner's sockets alone: none a teammate opened."""
         return await self._deliver_owners(bytes(payload), host_only=True)
 
+    async def deliver_ws_host_owners_frame(self, frame: WsPayload) -> int:
+        """One whole JSON text frame to the host owner's sockets alone.
+
+        For a frame whose shape is its own rather than the ``{"type", "data"}``
+        envelope :meth:`deliver_ws_host_owners` wraps, such as the desktop agent's
+        ``{"type": "desktop_agent_state", "state": ...}``. Same audience, bound and
+        drop rule as :meth:`deliver_ws_host_owners`.
+        """
+        return await self._deliver_owners(json.dumps(dict(frame)), host_only=True)
+
     async def _deliver_owners(self, msg: str | bytes, *, host_only: bool = False) -> int:
         owners = self._owner._owner_ws_clients
         targets = [

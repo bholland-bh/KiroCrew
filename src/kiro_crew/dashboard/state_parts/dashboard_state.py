@@ -1533,6 +1533,7 @@ class DashboardState:
     deliver_ws_owners_bytes = _slots_push.deliver_ws_owners_bytes
     deliver_ws_host_owners = _slots_push.deliver_ws_host_owners
     deliver_ws_host_owners_bytes = _slots_push.deliver_ws_host_owners_bytes
+    deliver_ws_host_owners_frame = _slots_push.deliver_ws_host_owners_frame
     broadcast_ws_owners = _slots_push.broadcast_ws_owners
     hold_turn_heartbeat = _slots_push.hold_turn_heartbeat
     release_turn_heartbeat = _slots_push.release_turn_heartbeat

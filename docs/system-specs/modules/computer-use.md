@@ -862,6 +862,11 @@ The primary enable lives at **`~/.kiro/crew/computer_use.json`**, NOT in
 { "enabled": false, "allowed_apps": [], "extra_denied_apps": [] }
 ```
 
+The same file holds `keep_screen_awake` and `desktop_agent_screenshots`, two owner
+switches that only a JSON `true` turns on (see
+[Keeping the display on during a run](#keeping-the-display-on-during-a-run) and
+[The desktop agent](#the-desktop-agent-macos)).
+
 Why not `config.json` — verified, and with a precedent in this repo:
 `is_sensitive_write_path("~/.kiro/crew/config.json")` is `True` (the tool path is
 protected) but `is_sensitive_bash_command("echo x > ~/.kiro/crew/config.json")` is
@@ -1052,8 +1057,13 @@ order still matters:
    and the upstream driver keep the default and refuse a session they cannot drive
    inside their own calls (see
    [the backend seam](#the-backend-seam-and-the-shipped-fake)).
+   For a desktop agent session, a mutating tool is then refused while its run is
+   stopped or paused (`_dispatch`'s step 1c, see
+   [The desktop agent](#the-desktop-agent-macos)).
 3. **OS identity, cached-element lookup, and pointer-request shaping** — window-list
    resolution first, then an in-memory element lookup and concrete click method.
+   For a desktop agent session, a pointer-moving request is then refused while the
+   person uses the mouse or keyboard (`_dispatch`'s step 3e).
 4. **Audit-only gates** — `gate.require_computer_use` for every call and
    `gate.require_pointer_move` only for a named real-pointer gesture.
 5. **The target policy** — `policy.check_app`, including the built-in self-window
@@ -1093,6 +1103,8 @@ and gives a downstream edition one place to reintroduce a decision.
 | A macOS `app_post` or `sky_click` point outside the target window | `point_refusals_macos.outside_target_window`, in `macos_driver.click` and `macos_driver.drag` | Both routes deliver to the target (its pid, or its window id) and never ask the window server what is drawn at the point, so another application cannot receive the click. The pid alone still takes a point anywhere on screen, so a point outside the window the call names reached the app somewhere no snapshot shows (another of its windows, or nothing) while the result said it was sent. The driver reads that window's live rect by window id, checked against the pid (`apps_macos.window_bounds`), and refuses any point outside it with nothing sent (`ERR_POINT_OUTSIDE_TARGET_WINDOW`); a drag counts every point `macos_ffi.drag_path` posts, so a curved path that bows out of the window refuses, and unknown bounds refuse as `floors.ERR_POINT_UNCONFINED`, or as `ERR_POINT_ON_MODAL_DIALOG` when the window is an app-modal dialog (`point_refusals_macos.modal_dialog`). A `sky_click` whose window is gone keeps its own refusal. `global` keeps its own question (does the pixel belong to the app, `point_verdict`). Pinned by `test_computer_use_app_post_confine_macos.py`. |
 | A macOS `app_post` point under another window of the same app | `apps_macos.window_above_target` through `point_refusals_macos.under_own_window`, in `macos_driver.click` and `macos_driver.drag` | The app hands a click posted to its pid to its own topmost window at the point, so a popup it opened over the window the call names (an address-bar dropdown, a popover, a menu, a second document window) took the click while the result said it reached the target. The driver reads the on-screen window list front to back down to the target window and refuses a point that a window of the same pid above it contains, or whose bounds cannot be read, with nothing sent and the covering window named (`ERR_POINT_UNDER_OWN_WINDOW`). Another application's window there is passed over, because the event never reaches it, and a target missing from the list refuses. A sheet or an attached panel is a window of the same pid above the target, so a point on one refuses too; press its controls by `element_index`. A drag counts every point it posts. `sky_click` is not asked: it names the window in the event. Pinned by `test_computer_use_app_post_confine_macos.py` and `test_computer_use_point_guard_macos.py`. |
 | A macOS `app_post` or `sky_click` point into an app built with Tk, LibreOffice's VCL or GTK on the Quartz backend | `pointer_toolkit_macos.refusal`, in `macos_driver.click` and `macos_driver.drag` | These toolkits do not take a click delivered at a point without the real pointer: Tk acts where the real pointer is, VCL drops the event, and Quartz GDK brings its window to the front instead, while the result said the click was sent. Before either route sends a point, the driver reads which files the target process has mapped (`proc_pidinfo(PROC_PIDREGIONPATHINFO)` through `platform_compat`'s shared `libproc` handle, a same-user read with no task port and no entitlement) and refuses by name with nothing sent (`ERR_POINTER_TOOLKIT`), pointing at `element_index` or a named `global`. A file marks a toolkit by its base name (`TOOLKIT_FILES`: `libtk8`, `libtcl9tk`, `_tkinter.`, `libvclplug_osx`, `libgdk-3.`, `libgdk-quartz-`) or by a `/Tk.framework/` segment. The read stops at the first match and is bounded by `MAX_REGIONS` regions and `READ_BUDGET_SECS`; a process it cannot read, a walk it cannot finish, or a toolkit loaded only from the shared system cache answers `None` and keeps today's route. Element actions and `global` are never asked. Pinned by `test_computer_use_pointer_toolkit_macos.py`. |
+| A desktop agent run the person stopped or paused | `desktop_agent.hold_refusal`, `tools` step 1c | The person at the machine pressed Stop or Pause, or took the app back. Only mutating tools of a desktop session refuse; reads answer. See [The desktop agent](#the-desktop-agent-macos). |
+| A desktop agent's pointer-moving call while the person uses the mouse or keyboard | `desktop_agent.pointer_refusal`, `tools` step 3e | The real pointer is the person's while they use it. Element actions, `app_post` and keys are not asked. |
 | Non-left `sky_click` | `policy.check_method_button` | The private recipe is a left-button sequence. Refused rather than downgraded, because synthesizing a left click for a right-click request performs a different gesture than the one asked for. |
 
 ### What an allowed-apps entry matches
@@ -1206,8 +1218,12 @@ over:
   it), so the cursor is never warped by accident, and every use is audited under its
   own `tool_kind`;
 * **paste** — `cmd+v` is allowed;
-* **observation channels** — `apply_observation_ceiling` is a pass-through. Window
-  titles, element values and file paths are not narrowed;
+* **observation channels**: nothing is narrowed but one channel.
+  `apply_observation_ceiling` and `permitted_observation_channels` withhold the
+  screenshot channel from a desktop agent session while the keystone
+  `desktop_agent_screenshots` leaf is not literally `true` (see
+  [The desktop agent (macOS)](#the-desktop-agent-macos)). Window titles, element
+  values and file paths are not narrowed;
 * **interactive approval** — there is no `computer_use.approval` row, so nothing
   makes the feature observation-only.
 
@@ -3890,9 +3906,10 @@ ingress handler is NOT the boundary and is not relied on as one):
    there is exactly one definition of "this window holds a password field".
 3. **A withheld `screenshot` channel emits nothing**, via
    `gate.permitted_observation_channels`: the same evaluator the tool path and the
-   Settings snapshot use. That evaluator permits every channel today, so this is
-   the seam that would hold if an observation ceiling were reintroduced, not a live
-   restriction.
+   Settings snapshot use. It withholds the screenshot channel from a desktop agent
+   session while the keystone `desktop_agent_screenshots` leaf is not literally
+   `true`, so no frame of such a session is relayed; it narrows nothing else (see
+   [The desktop agent (macOS)](#the-desktop-agent-macos)).
 
 **Wire.** `POST /api/computer-use/frame` (loopback + `X-Internal-Secret`, strict,
 both re-asserted in the handler) carries
@@ -7467,9 +7484,11 @@ computer use.
   leaked real paths, window titles and bundle ids in live probes, and a document
   path inside an `AXTitle` is not a credential so redaction will not catch it.
   `window_titles`, `file_paths` and `element_values` are **not** separately
-  governable — there is no `observations` scope, `apply_observation_ceiling` is
-  a pass-through and `permitted_observation_channels` returns every channel — so
-  there is no `computer_use.apps` (or any other) row left to narrow. A deployment
+  governable. There is no `observations` scope, and `apply_observation_ceiling`
+  and `permitted_observation_channels` narrow only the screenshot channel, for a
+  desktop agent session while its keystone switch is off
+  ([The desktop agent (macOS)](#the-desktop-agent-macos)), so there is no
+  `computer_use.apps` (or any other) row left to narrow. A deployment
   that needs a real bound on what the tree may disclose should not enable the
   feature.
 - **Nothing bounds the blast radius, and there is no undo.** Every mutating tool is
@@ -7622,6 +7641,104 @@ runner's display.
 
 ---
 
+## The desktop agent (macOS)
+
+The desktop agent is a chat the owner starts from a small panel over the app they are
+using on a Mac. The agent runs the same eleven tools through the same chokepoint; the
+desktop agent adds a hold on its own run, a screenshot switch, and six owner-only
+routes. Phase 1 acts as Plan whatever `mode` says: there is no Realtime path, no
+structured dispatch and no desktop text channel.
+
+**The chat.** `POST /api/computer-use/desktop-agent/ask` makes or reuses a slot of
+origin `SlotOrigin.DESKTOP_AGENT` (`"desktop_agent"`), the newest one unless the body
+says `{"new": true}`. The generic slot create cannot set that origin: it derives the
+origin from the request (`request_slot_origin`), never from the body. The ask does
+not send the person's words. It seats one pending-context entry, source
+`desktop agent`, ephemeral, ten minutes old at most, that starts with
+`[Desktop agent request]` and names the front app from the last summon, its window
+title (redacted, one line, 120 characters at most, dropped when the credential screen
+refuses it) and `Screen: on-screen text only` or `Screen: screenshots on`. The panel
+then sends the words with the same `POST /api/chat` the composer uses, so streaming,
+approvals and History work as for any chat. An ask while the desktop chat's turn runs
+answers 409 `desktop_agent_busy`; with Computer Use off, 409 `computer_use_off`.
+
+**Which calls are the desktop agent's** (`desktop_agent/identity.py`). A session is
+a desktop session when it is the run's session, when its dashboard slot (named
+`dashboard:<slot>` or bare) has origin `desktop_agent`, or when a sub-agent lineage of
+at most 16 parents reaches one. The dashboard installs the two lookups (a slot's
+origin, a sub-agent's parent) at gateway start, so `computer_use` imports nothing from
+the dashboard. An `unresolved:` key, an empty key, a lookup that fails or answers
+unknown, and no lookups at all read as a desktop session while a desktop turn is
+live, and as not one otherwise. The check never raises.
+
+**The hold** (`desktop_agent/hold.py`). One process-wide `Hold` keeps a frozen
+`RunState` (`idle`, `running`, `paused`, `stopped`, with a reason `person`,
+`takeover`, `computer_use_off` or `done`, and the target app) swapped under a lock and
+read without one. The routes move it: ask starts a run, Pause and Resume toggle it,
+Stop latches it until the next ask and also stops the chat's turn through the slot
+stop path, and turning Computer Use off stops a run that is going or paused. The
+turn's end (`queue_cycle._end_desktop_agent_turn`) makes a running run `idle`/`done`
+and leaves a paused or stopped one as it is.
+
+- **Step 1c of the chokepoint.** For a desktop session a mutating tool
+  (`MUTATING_TOOLS`) is refused in band while the run is stopped
+  (`Stopped by the person.`) or paused (`Paused by the person.`). Reads still
+  answer, and every other session is untouched.
+- **Takeover.** While the run is running, a daemon thread polls every 75 ms
+  `CGEventSourceSecondsSinceLastEventType` (the HID system state) for a key down,
+  a mouse button down or a scroll, and pauses the run with reason `takeover` when
+  one is newer than the run's start and the target app is frontmost (or the
+  frontmost read fails). Nothing pauses before the first mutating call names a
+  target. The pause is sticky: only Resume ends it. A failed read counts as input
+  now. The gateway's own input: a pointer-moving call of any session (the only kind
+  that posts to the HID event tap) runs inside `Hold.own_input`, and a button down or
+  a drag that falls inside such a call, or 0.25 s after it ends, is the agent's, not
+  the person's. No other call opens that window, and a key down, a scroll or a mouse
+  move is always the person's. A finished window is kept while a read can still need
+  it (it ended under a second ago, or after the running run's start or last Resume),
+  never cut by count, because an idle time names the last event of its type however
+  old.
+- **Step 3e, the pointer rule.** For a desktop session a pointer-moving call
+  (`request.moves_pointer`) is refused with nothing sent while the person used the
+  mouse or keyboard in the last second, moves and drags included, and while another
+  pointer-moving call of any session is in flight (`REFUSAL_POINTER_BUSY`), because
+  that call's window would read the person's clicks as its own. An element action,
+  `app_post` and a key press are never asked.
+
+**Screenshots** (the keystone's `desktop_agent_screenshots`, default off). Only a
+literal JSON `true` turns it on (`enable_state.desktop_agent_screenshots`), and
+`keystone_patch` accepts only a JSON bool. While it is off a desktop session's
+permitted channels lack `OBS_SCREENSHOT` (`gate.permitted_observation_channels`), so
+`computer_get_state` and a launch refresh capture nothing, `apply_observation_ceiling`
+drops any image and its metadata from a payload, the result says
+`OBS_SUPPRESSED_DESKTOP_NOTE`, and `api_computer_use_invoke` opens no `frame_scope`,
+so no capture reaches a live view. A failed read withholds.
+
+**The state and its frame.** Every route answers the `State`
+(`available`, `reason` of `""`, `not_macos` or `computer_use_off`, `screenshots`,
+`speak_replies`, `mode`, `slot`, `session_key`, `run`), with its disk reads off the
+loop. Each change of the run or its session pushes
+`{"type": "desktop_agent_state", "state": State}` to the host owner's sockets only
+(`deliver_ws_host_owners_frame`); a teammate's socket gets none. The frame carries no
+pixels and no window text beyond the app name.
+
+**The routes** (`dashboard/handlers/computer_use_desktop_agent.py`): `GET
+/api/computer-use/desktop-agent` (`desktop_agent.read`) and `POST .../summon`,
+`.../ask`, `.../stop`, `.../pause`, `.../resume`, each `unstable`. The order: 403
+`internal_secret_required` for the internal secret, 403 `dashboard_user_required`
+for an app token, then `require_owner_for_dashboard_caller` (a Shared Crew teammate
+is refused by path, `COMPUTER_USE_DESKTOP_AGENT_PATH_PREFIXES`), then 404 off macOS.
+Summon reads, off the loop, the frontmost app in window order that is not Kiro Crew,
+else the first other app, and answers `{"front_app": {"name", "bundle_id"}}` or
+`null` while Computer Use is off, the session cannot be driven, or the target policy
+refuses the app. It keeps the app for the next ask.
+
+**Config.** `computer_use.desktop_agent.mode` (`auto`, `plan` or `realtime`, default
+`auto`) and `computer_use.desktop_agent.speak_replies` (default off) are panel
+preferences in `config.json`, parsed in `load()` and reported in the `State`.
+
+---
+
 ## Files
 
 | File | Purpose |
@@ -7636,10 +7753,14 @@ runner's display.
 | `computer_use/refresh_diff.py` | The changed-rows refresh behind `computer_use.refresh_diff`: `Shown` (the lines one session was shown of one window), `keep`, `refreshed`, the rules and the words (`REPLACED`, `ONLY_CHANGED`, `GONE_ROWS`), platform-free |
 | `computer_use/window_change.py` | Whether a mutating action closed the window it acted on or opened another one of its app, and the dialog that holds a window's input: `read`, `compare`, `with_opened`, `blocker`, `blocked_line`, `with_blocker`, the two calls `tools._run` makes (`held_notes`, `with_named`, which apply `policy.check_app`) and the words (`WINDOW_CLOSED`, `NEW_WINDOW`, `NOT_READ`, `BLOCKED_BY`), platform-free |
 | `computer_use/lookup_drift.py` | The drift a backend's own element lookup found (`DriftFact`, `DriftResult`, `refused`) and `Drifted`, which `service.drift_refusal` maps to the drift refusal |
-| `computer_use/enable_state.py` | The keystone primary enable + the operator's app allow/deny lists (read fail-soft to off) |
+| `computer_use/enable_state.py` | The keystone primary enable + the operator's app allow/deny lists + the `keep_screen_awake` and `desktop_agent_screenshots` switches (read fail-soft to off) |
 | `computer_use/backend.py` | `ComputerUseBackend` ABC, `UnsupportedBackend`, registry, the one platform branch, the shared launch flow (`run_launch`), the one exception-to-refusal seam of the native drivers (`run_guarded`) and the live stream's `live_frame` seam (`unsupported` unless a driver answers it) |
-| `computer_use/gate.py` | The SEL audit of every call, every real-pointer gesture and every keyboard focus take, plus the pass-through shims (`apply_observation_ceiling`, `permitted_observation_channels`) the renderers still route through |
-| `computer_use/tools.py` | The single in-gateway dispatch chokepoint: validation, enable, audit, target/freshness/input checks, driver dispatch and response shaping; the import path and patch surface (a `_facade_mirror` facade) of `tools_args` |
+| `computer_use/gate.py` | The SEL audit of every call, every real-pointer gesture and every keyboard focus take, plus the observation shims (`apply_observation_ceiling`, `permitted_observation_channels`, `withheld_screenshot_note`) the renderers route through, which withhold the screenshot channel from a desktop agent session while its switch is off |
+| `computer_use/tools.py` | The single in-gateway dispatch chokepoint: validation, enable, the desktop agent's hold, audit, target/freshness/input checks, driver dispatch and response shaping; the import path and patch surface (a `_facade_mirror` facade) of `tools_args` and `tools_shape` |
+| `computer_use/tools_shape.py` | The result shaping `tools` hands out: the app list and snapshot renderers, the element and frame payload readers, the desktop sentence and its detail strip, and the notes appended to a result |
+| `computer_use/desktop_agent/__init__.py` | The desktop agent's fail-closed entry points the chokepoint and the gate call: `screenshots_withheld`, `hold_refusal`, `pointer_refusal`, `note_target`, `own_input` |
+| `computer_use/desktop_agent/identity.py` | Whether a session key is a desktop agent session: the run's key, a slot of origin `desktop_agent`, or a sub-agent lineage reaching one, through lookups the dashboard installs |
+| `computer_use/desktop_agent/hold.py` | The desktop agent run's state machine, its takeover poller and the pointer rule, over `macos_ffi.seconds_since_input` |
 | `computer_use/tools_args.py` | The tools' argument vocabulary (the `ARG_*` wire names) and the readers that turn a validated payload into values: the optional int, bool and coordinate arguments, and the click and drag requests with `auto` resolved to a concrete method |
 | `computer_use/dispatch_pool.py` | The bounded pool every dispatch runs on (`dispatch_executor`, four `mc-computer` workers), apart from the gateway's teardown pool and left out of the exit join; `run_dispatch`, the one entry, refuses a call the gateway's stop finds not yet started |
 | `computer_use/service.py` | Blocking snapshot/index/screenshot orchestration over the active backend, the one place that says the real pointer moved or keyboard focus was taken, the one place that adds the Effect line, the process-wide pointer lane a pointer-moving gesture holds (`_pointer_lane`), the point checks a coordinate gesture gets inside it right before the driver call (`_aimed`), and `live_frame`, one live-stream frame under the model's screenshot floors; no policy decisions |
@@ -7703,7 +7824,7 @@ runner's display.
 | `computer_use/driver_runtime/lifecycle.py` | Stops the driver child on gateway cleanup and before an in-place restart |
 | `computer_use/display_awake.py` | `DisplayAwakeHold`: per-session leases that keep the display on while Computer Use acts |
 | `computer_use/macos_skylight.py` | The quarantined private SkyLight ABI behind `click_method: "sky_click"` (a click on a window behind others, without raising it or moving the pointer); the only module allowed to load a private framework, never reached from `auto`, and reported unavailable (`available()`) when a symbol is missing |
-| `computer_use/macos_ffi.py` | The in-gateway macOS ctypes surface's import path and patch surface (a `_facade_mirror` facade over the four owners below), key/scroll/mouse event synthesis, the drag's posted point list (`drag_path`) and the held-button read |
+| `computer_use/macos_ffi.py` | The in-gateway macOS ctypes surface's import path and patch surface (a `_facade_mirror` facade over the four owners below), key/scroll/mouse event synthesis, the drag's posted point list (`drag_path`), the held-button read and the seconds since the last input of a type (`seconds_since_input`) |
 | `computer_use/macos_ffi_bind.py` | ABI constants, structs, `_FN_SPECS` and the one bind pass, `_OPTIONAL_FN_SPECS` with `ax_get_window_function()` and `responsible_pid_function()` (the only home of the optional private-but-stable lookups, `_AXUIElementGetWindow` and `responsibility_get_pid_responsible_for_pid`) and `cg_session_dictionary_function()` (the public `CGSessionCopyCurrentDictionary`), the cached framework handles, type ids and private event source |
 | `computer_use/macos_ffi_cf.py` | CF hygiene: CFString lifetime, type-checked number/bool/array reads, the CF dictionary |
 | `computer_use/macos_ffi_ax.py` | Accessibility reads, actions and settable writes, with the messaging timeout and the Create Rule, the settable read that tells a failed read from an answer (`ax_settable_opt`), the one AX timeout classifier (`ax_timed_out`), the action or write sent under its element's own timeout (`ax_perform_bounded`, `ax_set_true_bounded`), and the system-wide hit test (`ax_element_at`, under the process default timeout) the point guard asks |
@@ -7723,6 +7844,7 @@ runner's display.
 | `computer_use/live_source.py` | The owner's live stream rules, platform-free: the closed reason set, `DrivingRegistry` (who drives which window), `LiveSource` (start, stop, pause, rate, flow, busy, stalled), the picture rungs and the walk fingerprint |
 | `dashboard/computer_use_live_hub.py` | The live stream's thread (`computer-use-live`), its facts, the hop to the event loop, the host-owner sinks and the start and stop audit |
 | `dashboard/handlers/computer_use_live.py` | The live stream's two owner-only routes, visibility and ack, and the hub's binding to the dashboard |
+| `dashboard/handlers/computer_use_desktop_agent.py` | The desktop agent panel's six owner-only routes, its `State`, the identity lookups it installs and the state frame it pushes |
 | `computer_use/cursor_motion.py` | Cursor Motion PATH MODEL — pure geometry (Bezier + arc + progress spring), plus `drag_points` for a multi-point drag. No ctypes, no AppKit, no config |
 | `computer_use/overlay.py` | Gateway-side overlay SUPERVISOR: the `cursor_motion` opt-in (macOS and Windows), the platform's child (`OVERLAY_WIN_MODULE` on Windows) and its lifecycle, motion commands naming the target window, and the live child's own window number or handle (`overlay_window`). Never raises, never blocks the loop |
 | `computer_use/overlay_proc.py` | The AppKit overlay CHILD (`python -m …overlay_proc`). Its OWN ctypes surface, out of process on purpose; `NSWindowSharingNone` keeps it out of screenshots; draws at the normal level directly above the target window and hides while that window is not on screen. Also the children's shared half: `GlideWindow` (glide, pulse, re-pin) and `serve` (stdin, ready line, exit) |

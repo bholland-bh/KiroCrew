@@ -22958,5 +22958,72 @@
     "task_optional": "Aufgabe (optional)",
     "type_task": "Gib eine Aufgabe ein, um zu sehen, was sie abruft.",
     "with_message": "Mit dieser Nachricht"
+  },
+  "desktopAgent": {
+    "ask": "{{productName}} fragen",
+    "panel": {
+      "steps": "Schritte",
+      "deny": "Ablehnen",
+      "allow": "Erlauben",
+      "pause": "Pause",
+      "resume": "Fortsetzen",
+      "stop": "Stoppen",
+      "new": "Neu",
+      "send": "Senden",
+      "state_failed": "{{productName}} ist nicht erreichbar",
+      "allow_mic": "Erlaube das Mikrofon in den Einstellungen",
+      "typing": "Tippen",
+      "voice": "Sprache",
+      "busy": "Arbeitet noch an der letzten Anfrage",
+      "computer_use_off": "Schalte Computer Use in den Einstellungen ein",
+      "send_failed": "Senden fehlgeschlagen. Versuche es erneut.",
+      "action_failed": "Das hat nicht geklappt. Versuche es erneut.",
+      "status_listening": "Hört zu",
+      "status_unavailable": "Auf diesem Mac nicht verfügbar",
+      "status_paused": "Pausiert",
+      "status_working_in": "Arbeitet in {{app}}",
+      "status_working": "Arbeitet",
+      "status_stopped": "Gestoppt",
+      "status_done": "Fertig",
+      "voice_off": "Schalte die Spracheingabe in den Einstellungen ein",
+      "voice_unavailable": "Richte die Spracheingabe in den Einstellungen ein"
+    },
+    "step": {
+      "an_app": "einer App",
+      "list_apps": "Offene Apps ansehen",
+      "launch_app": "{{app}} öffnen",
+      "get_state": "{{app}} ansehen",
+      "click": "In {{app}} klicken",
+      "drag": "In {{app}} ziehen",
+      "type_text": "In {{app}} tippen",
+      "press_key": "{{key}} in {{app}} drücken",
+      "press_a_key": "Eine Taste in {{app}} drücken",
+      "set_value": "Ein Feld in {{app}} ausfüllen",
+      "scroll": "In {{app}} scrollen",
+      "perform_action": "Ein Steuerelement in {{app}} verwenden"
+    },
+    "shortcut": {
+      "turn_on": "Einschalten",
+      "error_reserved": "Ein anderes Tastenkürzel nutzt diese Kombination schon",
+      "error_unavailable": "macOS hat dieses Tastenkürzel nicht angenommen",
+      "error_invalid": "Kein gültiges Tastenkürzel"
+    },
+    "card": {
+      "done": "Fertig",
+      "step_mic": "Mikrofon erlauben",
+      "allow": "Erlauben",
+      "mic_click_again": "Klicke noch einmal auf Erlauben",
+      "mic_unavailable": "Auf diesem Mac nicht verfügbar",
+      "mic_denied": "Schalte das Mikrofon in den Systemeinstellungen ein",
+      "step_accessibility": "Bedienungshilfen erlauben",
+      "check_failed": "Die Prüfung konnte nicht laufen",
+      "step_computer_use": "Computer Use einschalten",
+      "show_switch": "Schalter zeigen",
+      "step_shortcut": "Tastenkürzel wählen",
+      "share_screenshots": "Screenshots teilen",
+      "share_screenshots_tip": "Aus: Nur der Text auf dem Bildschirm verlässt diesen Mac",
+      "speak_replies": "Antworten vorlesen",
+      "save_failed": "Speichern fehlgeschlagen. Versuche es erneut."
+    }
   }
 }

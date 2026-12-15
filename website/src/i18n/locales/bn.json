@@ -22958,5 +22958,72 @@
     "task_optional": "কাজ (ঐচ্ছিক)",
     "type_task": "একটা কাজ লেখো, তাহলে দেখবে কী মনে পড়ে।",
     "with_message": "এই মেসেজের সঙ্গে"
+  },
+  "desktopAgent": {
+    "ask": "{{productName}}-কে জিজ্ঞাসা করো",
+    "panel": {
+      "steps": "ধাপ",
+      "deny": "অস্বীকার করুন",
+      "allow": "অনুমতি দাও",
+      "pause": "বিরতি দাও",
+      "resume": "পুনরায় শুরু করো",
+      "stop": "থামান",
+      "new": "নতুন",
+      "send": "পাঠান",
+      "state_failed": "{{productName}}-এর সাথে সংযোগ করা যায়নি",
+      "allow_mic": "সেটিংসে মাইক্রোফোনের অনুমতি দাও",
+      "typing": "টাইপিং",
+      "voice": "কণ্ঠস্বর",
+      "busy": "এখনও আগের অনুরোধে কাজ চলছে",
+      "computer_use_off": "সেটিংসে Computer Use চালু করো",
+      "send_failed": "পাঠানো যায়নি। আবার চেষ্টা করো।",
+      "action_failed": "এটি করা যায়নি। আবার চেষ্টা করো।",
+      "status_listening": "শুনছে",
+      "status_unavailable": "এই Mac-এ উপলব্ধ নয়",
+      "status_paused": "থেমে আছে",
+      "status_working_in": "{{app}}-এ কাজ করছে",
+      "status_working": "কাজ করছে",
+      "status_stopped": "থামানো হয়েছে",
+      "status_done": "সম্পন্ন",
+      "voice_off": "সেটিংসে ভয়েস ইনপুট চালু করো",
+      "voice_unavailable": "সেটিংসে ভয়েস ইনপুট সেট আপ করো"
+    },
+    "step": {
+      "an_app": "একটি অ্যাপ",
+      "list_apps": "খোলা অ্যাপগুলো দেখো",
+      "launch_app": "{{app}} খোলো",
+      "get_state": "{{app}} দেখো",
+      "click": "{{app}}-এ ক্লিক করো",
+      "drag": "{{app}}-এ টেনে আনো",
+      "type_text": "{{app}}-এ টাইপ করো",
+      "press_key": "{{app}}-এ {{key}} চাপো",
+      "press_a_key": "{{app}}-এ একটি কী চাপো",
+      "set_value": "{{app}}-এ একটি ঘর পূরণ করো",
+      "scroll": "{{app}}-এ স্ক্রল করো",
+      "perform_action": "{{app}}-এ একটি নিয়ন্ত্রণ ব্যবহার করো"
+    },
+    "shortcut": {
+      "turn_on": "চালু করো",
+      "error_reserved": "অন্য একটি শর্টকাট এটি ইতিমধ্যে ব্যবহার করছে",
+      "error_unavailable": "macOS এই শর্টকাটটি নেয়নি",
+      "error_invalid": "বৈধ শর্টকাট নয়"
+    },
+    "card": {
+      "done": "সম্পন্ন",
+      "step_mic": "মাইক্রোফোনের অনুমতি দাও",
+      "allow": "অনুমতি দাও",
+      "mic_click_again": "আবার অনুমতি দাও-তে ক্লিক করো",
+      "mic_unavailable": "এই Mac-এ উপলব্ধ নয়",
+      "mic_denied": "সিস্টেম সেটিংসে মাইক্রোফোন চালু করো",
+      "step_accessibility": "সহজগম্যতার অনুমতি দাও",
+      "check_failed": "যাচাই চালানো যায়নি",
+      "step_computer_use": "Computer Use চালু করো",
+      "show_switch": "সুইচ দেখাও",
+      "step_shortcut": "একটি শর্টকাট বেছে নাও",
+      "share_screenshots": "স্ক্রিনশট শেয়ার করো",
+      "share_screenshots_tip": "বন্ধ: শুধু স্ক্রিনে দেখা লেখা এই Mac থেকে বাইরে যায়",
+      "speak_replies": "উত্তর পড়ে শোনাও",
+      "save_failed": "সংরক্ষণ করা যায়নি। আবার চেষ্টা করো।"
+    }
   }
 }

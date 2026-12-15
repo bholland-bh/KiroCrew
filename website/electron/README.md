@@ -108,7 +108,9 @@ Three rules keep this layout safe to change:
 
 - Consumers require only the facades, except the update owners `main.js`
   (`gateway-probe.js`, `install-splash.js`) and `ipc-registrar.js`
-  (`policy-channel.js`, `update-arm.js`, `gateway-arm.js`, `overnight.js`) require directly. Their export names, factory options,
+  (`policy-channel.js`, `update-arm.js`, `gateway-arm.js`, `overnight.js`) require directly,
+  and `runtime/desktop-agent/index.js`, which `main.js` composes as that area's own facade
+  (see [Desktop agent](#desktop-agent)). Their export names, factory options,
   returned object shapes and module-scope constants are the contract. Many tests
   also read source text, so a pinned construct moves only together with its pin,
   and the pin reads the file that defines it: the facade for most, a runtime
@@ -154,7 +156,7 @@ asks. What a hosted page may ask beyond its own windows is the app's approved
 `permissions.desktopCapabilities`, each with one implementation the shell's own
 windows share: `capture-trust.js` (screen capture), `app-local-files.js` (reveal a
 file, open an image) and `app-window-gateways.js` (which crew an app's windows show). A shell owner of a global shortcut (the summon hotkey,
-`mochi/shortcuts.js`) records the chords it is configured for in
+`mochi/shortcuts.js`, the desktop agent's shortcut) records the chords it is configured for in
 `shell-shortcut-reservations.js`, and the host never gives an app one of them, except an owner
 that is an app's own shell code (`{ app: true }`) hands its chords to the host serving that app.
 What the host keeps per app on this computer (the user's shortcut bindings) is `app-window-prefs.js`,
@@ -163,6 +165,52 @@ gets a directory of its own here. `mochi/` and `crew-companion/` predate it and
 shrink as each moves onto it, and each stands down whenever its app's record is
 one the host serves (`hostOwnsAppWindows`); `test/app-window-host-independence.test.js`
 holds all three rules. Contract: `docs/system-specs/modules/app-kit-platform.md` §35.
+
+### Desktop agent
+
+`runtime/desktop-agent/` is the shell half of the Computer Use desktop agent: a
+global shortcut that shows a small panel over the app in front, macOS only.
+`index.js` composes the rest; `main.js` composes it after the IPC registrar,
+re-checks it on every spawn, exit or switch the supervisor announces and again
+each time the main window connects to that gateway (`onOwnGatewayServing`: a
+spawn is announced before the child listens), and disposes it at `will-quit`.
+It is offered only while this app runs the gateway it spawned
+(`ownsSpawnedGateway` in `computer-use-grant.js`), and nothing is registered
+until setup turns it on. Turning it off or clearing its chord applies whoever
+runs the gateway, so a reserved chord can always be given back.
+
+- `hotkey.js`: the shortcut, reserved under `shell:desktop-agent` in
+  `shell-shortcut-reservations.js`. Registered only while `desktopAgent.enabled`
+  is true and `desktopAgent.hotkey` names a chord; refused as `reserved` when
+  another owner reserves the chord, and as `unavailable` when `globalShortcut`
+  cannot take it; released on disable, on a change, when the gateway is no longer
+  this app's, and at quit.
+- `panel-window.js`: a `type: "panel"` window, content-protected, always on top
+  and on every Space, at the top center of the display under the pointer, shown
+  with `showInactive()`. A shortcut press or the tray's Ask with nothing live
+  also calls `focus()`, so typing reaches the panel; a panel-type window takes
+  key without activating the app. It loads the dashboard's `/desktop-agent`
+  route on the dashboard's own session, signed in as the dashboard window is,
+  and is created on first use and reused. It hides when the agent is turned off
+  or the gateway stops being this app's, except during a run, whose Stop stays
+  on screen until the run ends. The local-dashboard gate admits its sender through
+  `ipcRegistrar.admitLocalSurface`, and its mic requests never raise the macOS
+  prompt (`mayAskForMic`).
+- `tray-items.js`: "Ask Kiro Crew", with the shortcut beside it, and "Stop" while
+  a run is live, placed by the owner-agnostic `extraItems` of
+  `close-hide-notice.js` `trayMenuTemplate`.
+- `ipc.js`: every `desktop-agent:*` channel behind `assertLocalDashboard`, top
+  document only. An invoke never rejects; the panel's own sends count only from
+  the panel, in arrival order.
+- `mic-owner.js`: which renderer holds the mic, each watched for going away
+  once. A claim sends `desktop-agent:stop-other-voice` to every other dashboard
+  document. The setup step asks macOS only right after a real click
+  (`watchRealInput` in `computer-use-grant.js`, shared with the Accessibility
+  ask).
+
+Settings are electron-store `desktopAgent.enabled` (default false) and
+`desktopAgent.hotkey` (default empty; setup suggests
+`CommandOrControl+Shift+Space`).
 
 ## Install as macOS App
 

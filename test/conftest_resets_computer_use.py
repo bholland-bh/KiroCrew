@@ -80,6 +80,31 @@ def _fresh_computer_use_driver_runtime():
 
 
 @per_test_guard
+def _fresh_computer_use_desktop_agent():
+    """Start and end every test with an idle desktop agent hold and no lookups.
+
+    ``desktop_agent.hold._HOLD`` is the gateway's one latch, and a run a test started
+    keeps a poll thread; ``desktop_agent.identity`` keeps the lookups a dashboard app
+    installed. Left over, a later test's call would read an earlier test's run or
+    slots. A test that never imported either module pays two dict lookups.
+    """
+
+    def clear():
+        hold = sys.modules.get("kiro_crew.computer_use.desktop_agent.hold")
+        if hold is not None:
+            hold._HOLD.reset()
+        identity = sys.modules.get("kiro_crew.computer_use.desktop_agent.identity")
+        if identity is not None:
+            identity.clear_lookups()
+
+    clear()
+    try:
+        yield
+    finally:
+        clear()
+
+
+@per_test_guard
 def _fresh_computer_use_gateway_facts():
     """Start and end every test with no Windows gateway fact remembered.
 

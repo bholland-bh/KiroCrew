@@ -809,6 +809,25 @@ def mouse_button_down() -> bool:
     )
 
 
+def seconds_since_input(event_type: int) -> float:
+    """Seconds since the last event of *event_type* on the HID system state.
+
+    ``CGEventSourceSecondsSinceLastEventType`` on ``kCGEventSourceStateHIDSystemState``,
+    for the desktop agent's takeover poll and pointer rule. Raises when the frameworks
+    cannot be bound or the answer is not a finite number of seconds, so a caller that
+    cannot read the clock treats the person as active.
+    """
+    libs = _frameworks()
+    value = float(
+        libs.cg.CGEventSourceSecondsSinceLastEventType(
+            K_CG_EVENT_SOURCE_STATE_HID_SYSTEM, int(event_type)
+        )
+    )
+    if value != value or value in (float("inf"), float("-inf")) or value < 0:
+        raise ComputerUseError("the input idle time could not be read")
+    return value
+
+
 def post_mouse_drag_global(
     start: tuple[float, float],
     end: tuple[float, float],
@@ -916,6 +935,7 @@ __all__ = [
     "release_all",
     "reset_frameworks",
     "retain",
+    "seconds_since_input",
     "shots_dir_default",
     "type_ids",
     "window_list",

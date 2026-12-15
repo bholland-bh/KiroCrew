@@ -389,6 +389,12 @@ _BASE_STATE_MEMBERS: dict[str, tuple[str, bool, bool, str]] = {
         False,
         "(self, payload: 'bytes') -> 'int'",
     ),
+    "deliver_ws_host_owners_frame": (
+        "function",
+        True,
+        False,
+        "(self, frame: 'WsPayload') -> 'int'",
+    ),
     "deliver_ws_owners": (
         "function",
         True,

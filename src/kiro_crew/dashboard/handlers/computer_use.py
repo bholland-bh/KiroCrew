@@ -52,6 +52,7 @@ import asyncio
 import functools
 import json
 import logging
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
 
@@ -79,6 +80,7 @@ from kiro_crew.computer_use.types import (
     PLATFORM_MACOS,
     PLATFORM_WINDOWS,
     STATE_KEY_ALLOWED_APPS,
+    STATE_KEY_DESKTOP_AGENT_SCREENSHOTS,
     STATE_KEY_ENABLED,
     STATE_KEY_EXTRA_DENIED_APPS,
     STATE_KEY_KEEP_SCREEN_AWAKE,
@@ -459,6 +461,9 @@ def _snapshot() -> dict[str, Any]:
         # A policy that pins ``capabilities.keep_screen_awake`` off: the toggle is
         # shown locked and the PUT refuses turning it on.
         "keep_screen_awake_locked_by_policy": enable_state.keep_screen_awake_locked_by_policy(),
+        # The desktop agent's screenshot switch: off unless the keystone holds a
+        # literal ``true``.
+        "desktop_agent_screenshots": enable_state.desktop_agent_screenshots(state),
         "allowed_apps": list(policy_cfg.allowed_apps),
         "extra_denied_apps": list(policy_cfg.extra_denied_apps),
         # Non-empty ONLY when the keystone's policy could not be parsed. The lists
@@ -515,8 +520,8 @@ class KeystoneFieldRefused(Exception):
 def keystone_patch(body: dict) -> dict[str, Any]:
     """The keystone fields of *body*, validated as the PUT stores them. Synchronous.
 
-    The one validation of ``enabled`` / ``keep_screen_awake`` / ``allowed_apps`` /
-    ``extra_denied_apps``:
+    The one validation of ``enabled`` / ``keep_screen_awake`` /
+    ``desktop_agent_screenshots`` / ``allowed_apps`` / ``extra_denied_apps``:
     the PUT runs it on its body, and the Settings review of a hand-edited
     ``computer_use.json`` (Settings > Security) runs it on the edited keys, so an
     edit cannot store what the PUT refuses. Raises :class:`KeystoneFieldRefused`.
@@ -544,6 +549,16 @@ def keystone_patch(body: dict) -> dict[str, Any]:
                 f"{STATE_KEY_KEEP_SCREEN_AWAKE}=locked", LOCKED_BY_POLICY, "locked_by_policy", 409
             )
         patch[STATE_KEY_KEEP_SCREEN_AWAKE] = body[STATE_KEY_KEEP_SCREEN_AWAKE]
+    if STATE_KEY_DESKTOP_AGENT_SCREENSHOTS in body:
+        # A JSON bool only: the reader honours a literal ``true``, so a string or a
+        # number stored here would read as off while the panel showed it on.
+        if not isinstance(body[STATE_KEY_DESKTOP_AGENT_SCREENSHOTS], bool):
+            raise KeystoneFieldRefused(
+                f"{STATE_KEY_DESKTOP_AGENT_SCREENSHOTS}=bad_type",
+                f"{STATE_KEY_DESKTOP_AGENT_SCREENSHOTS} must be a boolean",
+                "invalid_field_type",
+            )
+        patch[STATE_KEY_DESKTOP_AGENT_SCREENSHOTS] = body[STATE_KEY_DESKTOP_AGENT_SCREENSHOTS]
     for key in _APP_LIST_KEYS:
         if key not in body:
             continue
@@ -722,8 +737,8 @@ async def _refresh_app_agents() -> None:
 async def api_computer_use_config_save(request: web.Request) -> web.Response:
     """PUT /api/computer-use/config — write the enable (keystone) + limits (config).
 
-    Accepts any subset of ``{enabled, keep_screen_awake, allowed_apps, extra_denied_apps}``
-    (keystone)
+    Accepts any subset of ``{enabled, keep_screen_awake, desktop_agent_screenshots,
+    allowed_apps, extra_denied_apps}`` (keystone)
     and ``{max_tree_nodes, max_tree_depth, text_limit, attach_screenshot,
     screenshot_max_px, screenshot_jpeg_quality, cursor_motion}`` plus the nested
     ``live`` object ``{enabled, max_fps}`` (``config.json``). Returns the
@@ -939,6 +954,9 @@ async def api_computer_use_config_save(request: web.Request) -> web.Response:
         resources = f"enabled={state_patch[STATE_KEY_ENABLED]} {resources}"
     if STATE_KEY_KEEP_SCREEN_AWAKE in state_patch:
         resources = f"keep_screen_awake={state_patch[STATE_KEY_KEEP_SCREEN_AWAKE]} {resources}"
+    if STATE_KEY_DESKTOP_AGENT_SCREENSHOTS in state_patch:
+        shots = state_patch[STATE_KEY_DESKTOP_AGENT_SCREENSHOTS]
+        resources = f"desktop_agent_screenshots={shots} {resources}"
     _audit(request, operation=OP_CONFIG_SAVE, outcome="ok", resources=resources)
 
     # Only on the ENABLE key, and only when it actually changed: the budget knobs
@@ -1002,6 +1020,15 @@ async def apply_enable_change(request: web.Request) -> tuple[bool, int]:
     # Pinned by ``test_patching_the_agent_module_REACHES_the_handler``.
     from kiro_crew.dashboard.handlers._shared import rebuild_agent_spec
     from kiro_crew.dashboard.handlers.agents import _get_config_lock
+
+    # Off the loop: the enable check resolves the governance ceiling from disk.
+    if not await _off_loop(enable_state.is_enabled):
+        # Turning Computer Use off stops a desktop agent run that is going or paused.
+        from kiro_crew.dashboard.handlers.computer_use_desktop_agent import (
+            computer_use_turned_off,
+        )
+
+        computer_use_turned_off()
 
     async with _get_config_lock():
         spec_rewritten = await asyncio.to_thread(rebuild_agent_spec, "computer-use enable change")
@@ -1148,7 +1175,18 @@ async def api_computer_use_invoke(request: web.Request) -> web.Response:
         # exit, so a pooled worker never carries one surface's identity into the
         # next call — and a capture that happens with no scope (a CLI probe, or a
         # future caller that bypassed this handler) emits no frame at all.
-        with frame_scope(session_key=resolved_session, agent=resolved_agent, app=resolved_app):
+        #
+        # A desktop agent session with its screenshot switch off gets no scope, so no
+        # capture of the call reaches a live view either. The check runs here, on the
+        # pool, because it can read the keystone.
+        from kiro_crew.computer_use import desktop_agent
+
+        scope = (
+            nullcontext()
+            if desktop_agent.screenshots_withheld(resolved_session)
+            else frame_scope(session_key=resolved_session, agent=resolved_agent, app=resolved_app)
+        )
+        with scope:
             return dispatch_tool(
                 tool,
                 args,
@@ -1218,8 +1256,9 @@ async def api_computer_use_frame(request: web.Request) -> web.Response:
       — ``Snapshot.has_secure``, the driver's own predicate;
     * a withheld ``screenshot`` channel emits no frame — resolved through
       ``gate.permitted_observation_channels``, the same evaluator the tool path and
-      the Settings snapshot use. It permits every channel today; the check is the
-      seam, not a live restriction;
+      the Settings snapshot use. It withholds the screenshot channel from a desktop
+      agent session while the keystone ``desktop_agent_screenshots`` leaf is not
+      literally ``true``, and narrows nothing else;
     * a capture with no published surface scope emits no frame, because a frame
       that cannot be attributed to a surface cannot be governed for one.
 

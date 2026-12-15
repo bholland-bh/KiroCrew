@@ -24016,5 +24016,72 @@
     "task_optional": "Задача (необязательно)",
     "type_task": "Введи задачу, чтобы увидеть, что она вспоминает.",
     "with_message": "С этим сообщением"
+  },
+  "desktopAgent": {
+    "ask": "Спросить {{productName}}",
+    "panel": {
+      "steps": "Шаги",
+      "deny": "Запретить",
+      "allow": "Разрешить",
+      "pause": "Пауза",
+      "resume": "Возобновить",
+      "stop": "Остановить",
+      "new": "Новый",
+      "send": "Отправить",
+      "state_failed": "Не удалось связаться с {{productName}}",
+      "allow_mic": "Разреши микрофон в Настройках",
+      "typing": "Ввод текста",
+      "voice": "Голос",
+      "busy": "Ещё выполняется предыдущий запрос",
+      "computer_use_off": "Включи Computer Use в Настройках",
+      "send_failed": "Не удалось отправить. Попробуй ещё раз.",
+      "action_failed": "Не удалось выполнить. Попробуй ещё раз.",
+      "status_listening": "Слушает",
+      "status_unavailable": "Недоступно на этом Mac",
+      "status_paused": "Пауза",
+      "status_working_in": "Работает: {{app}}",
+      "status_working": "Работает",
+      "status_stopped": "Остановлено",
+      "status_done": "Готово",
+      "voice_off": "Включи голосовой ввод в Настройках",
+      "voice_unavailable": "Настрой голосовой ввод в Настройках"
+    },
+    "step": {
+      "an_app": "приложение",
+      "list_apps": "Просмотр открытых приложений",
+      "launch_app": "Открыть {{app}}",
+      "get_state": "{{app}}: просмотр",
+      "click": "{{app}}: щелчок",
+      "drag": "{{app}}: перетаскивание",
+      "type_text": "{{app}}: ввод текста",
+      "press_key": "{{app}}: нажать {{key}}",
+      "press_a_key": "{{app}}: нажать клавишу",
+      "set_value": "{{app}}: заполнить поле",
+      "scroll": "{{app}}: прокрутка",
+      "perform_action": "{{app}}: элемент управления"
+    },
+    "shortcut": {
+      "turn_on": "Включить",
+      "error_reserved": "Это сочетание уже занято другим",
+      "error_unavailable": "macOS не приняла это сочетание",
+      "error_invalid": "Недопустимое сочетание клавиш"
+    },
+    "card": {
+      "done": "Готово",
+      "step_mic": "Разрешить микрофон",
+      "allow": "Разрешить",
+      "mic_click_again": "Нажми «Разрешить» ещё раз",
+      "mic_unavailable": "Недоступно на этом Mac",
+      "mic_denied": "Включи микрофон в Системных настройках",
+      "step_accessibility": "Разрешить универсальный доступ",
+      "check_failed": "Не удалось запустить проверку",
+      "step_computer_use": "Включить Computer Use",
+      "show_switch": "Показать переключатель",
+      "step_shortcut": "Выбрать сочетание клавиш",
+      "share_screenshots": "Делиться снимками экрана",
+      "share_screenshots_tip": "Выкл.: с этого Mac уходит только текст с экрана",
+      "speak_replies": "Озвучивать ответы",
+      "save_failed": "Не удалось сохранить. Попробуй ещё раз."
+    }
   }
 }

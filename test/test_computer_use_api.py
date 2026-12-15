@@ -813,7 +813,9 @@ class TestConfigSection:
         # why it is allowed to live here rather than on the keystone. ``refresh_diff``
         # only shapes the reply: the same actions are allowed with it on or off.
         # ``live`` is the owner's live view, a display preference that grants no
-        # capability.
+        # capability. ``desktop_agent`` holds the desktop agent panel's mode and
+        # spoken replies, preferences that grant nothing; its screenshot switch is a
+        # keystone leaf.
         assert names == {
             "max_tree_nodes",
             "max_tree_depth",
@@ -824,6 +826,7 @@ class TestConfigSection:
             "cursor_motion",
             "refresh_diff",
             "live",
+            "desktop_agent",
         }
 
     def test_section_is_known_and_round_trips(self, home):

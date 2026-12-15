@@ -22429,5 +22429,72 @@
     "task_optional": "작업(선택)",
     "type_task": "작업을 입력하면 불러오는 내용이 표시됩니다.",
     "with_message": "이 메시지와 함께"
+  },
+  "desktopAgent": {
+    "ask": "{{productName}}에게 질문",
+    "panel": {
+      "steps": "단계",
+      "deny": "거부",
+      "allow": "허용",
+      "pause": "일시 정지",
+      "resume": "재개",
+      "stop": "중지",
+      "new": "새로 만들기",
+      "send": "전송",
+      "state_failed": "{{productName}}에 연결할 수 없습니다",
+      "allow_mic": "설정에서 마이크를 허용하세요",
+      "typing": "입력",
+      "voice": "음성",
+      "busy": "이전 요청을 아직 처리하는 중입니다",
+      "computer_use_off": "설정에서 컴퓨터 사용을 켜세요",
+      "send_failed": "보내지 못했습니다. 다시 시도하세요.",
+      "action_failed": "실행하지 못했습니다. 다시 시도하세요.",
+      "status_listening": "듣는 중",
+      "status_unavailable": "이 Mac에서는 사용할 수 없음",
+      "status_paused": "일시 정지됨",
+      "status_working_in": "{{app}}에서 작업 중",
+      "status_working": "작업 중",
+      "status_stopped": "중지됨",
+      "status_done": "완료",
+      "voice_off": "설정에서 음성 입력을 켜세요",
+      "voice_unavailable": "설정에서 음성 입력을 설정하세요"
+    },
+    "step": {
+      "an_app": "앱",
+      "list_apps": "열린 앱 보기",
+      "launch_app": "{{app}} 열기",
+      "get_state": "{{app}} 확인",
+      "click": "{{app}}에서 클릭",
+      "drag": "{{app}}에서 드래그",
+      "type_text": "{{app}}에서 입력",
+      "press_key": "{{app}}에서 {{key}} 누르기",
+      "press_a_key": "{{app}}에서 키 누르기",
+      "set_value": "{{app}}에서 필드 채우기",
+      "scroll": "{{app}}에서 스크롤",
+      "perform_action": "{{app}}에서 컨트롤 사용"
+    },
+    "shortcut": {
+      "turn_on": "켜기",
+      "error_reserved": "다른 단축키가 이미 사용 중입니다",
+      "error_unavailable": "macOS가 이 단축키를 받지 않았습니다",
+      "error_invalid": "올바른 단축키가 아닙니다"
+    },
+    "card": {
+      "done": "완료",
+      "step_mic": "마이크 허용",
+      "allow": "허용",
+      "mic_click_again": "허용을 다시 클릭하세요",
+      "mic_unavailable": "이 Mac에서는 사용할 수 없음",
+      "mic_denied": "시스템 설정에서 마이크를 켜세요",
+      "step_accessibility": "손쉬운 사용 허용",
+      "check_failed": "확인을 실행하지 못했습니다",
+      "step_computer_use": "컴퓨터 사용 켜기",
+      "show_switch": "스위치 표시",
+      "step_shortcut": "단축키 선택",
+      "share_screenshots": "스크린샷 공유",
+      "share_screenshots_tip": "끔: 이 Mac 밖으로 나가는 것은 화면의 텍스트뿐입니다",
+      "speak_replies": "답변 읽어 주기",
+      "save_failed": "저장하지 못했습니다. 다시 시도하세요."
+    }
   }
 }

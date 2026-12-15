@@ -281,10 +281,14 @@ from kiro_crew.config.sections_channels import (  # noqa: F401
     _threshold_pct,
 )
 from kiro_crew.config.sections_computer_use import (  # noqa: F401
+    COMPUTER_USE_DESKTOP_AGENT_MODE_DEFAULT,
+    COMPUTER_USE_DESKTOP_AGENT_MODES,
     COMPUTER_USE_LIVE_MAX_FPS_CHOICES,
     COMPUTER_USE_LIVE_MAX_FPS_DEFAULT,
     ComputerUseConfig,
+    ComputerUseDesktopAgentConfig,
     ComputerUseLiveConfig,
+    computer_use_desktop_agent_mode_resolution,
     computer_use_live_max_fps_resolution,
 )
 from kiro_crew.config.sections_dashboard import (  # noqa: F401

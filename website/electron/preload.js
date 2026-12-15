@@ -342,6 +342,60 @@ if (!REMOTE_GATEWAY && process.platform === "darwin") contextBridge.exposeInMain
   ask: (grant) => ipcRenderer.invoke("computer-use:ask-grant", grant),
 });
 
+// The desktop agent (runtime/desktop-agent/): its settings, the panel's
+// shortcut and tray Stop, the panel's state and mic claim, and the stop every
+// other dashboard document hears when the panel starts listening. The main
+// process decides from the sender and the gateway's owner; `offered` in
+// `getConfig()` is false where it cannot work. A shortcut press that lands
+// before the page subscribes is kept, once, for its first subscriber. macOS
+// only; absent in plain browsers and in windows on another machine's gateway.
+if (!REMOTE_GATEWAY && process.platform === "darwin") {
+  const subscribe = (channel, cb) => {
+    const handler = () => cb();
+    ipcRenderer.on(channel, handler);
+    return () => ipcRenderer.removeListener(channel, handler);
+  };
+  const shortcutListeners = new Set();
+  let shortcutPending = false;
+  ipcRenderer.on("desktop-agent:shortcut", () => {
+    if (shortcutListeners.size === 0) {
+      shortcutPending = true;
+      return;
+    }
+    for (const cb of [...shortcutListeners]) cb();
+  });
+  contextBridge.exposeInMainWorld("desktopAgentAPI", {
+    getConfig: () => ipcRenderer.invoke("desktop-agent:get-config"),
+    setConfig: (cfg) => {
+      const request = {};
+      if (cfg && typeof cfg === "object") {
+        if ("enabled" in cfg) request.enabled = cfg.enabled;
+        if ("hotkey" in cfg) request.hotkey = cfg.hotkey;
+      }
+      return ipcRenderer.invoke("desktop-agent:set-config", cfg && typeof cfg === "object" ? request : null);
+    },
+    onShortcut: (cb) => {
+      const listener = () => cb();
+      shortcutListeners.add(listener);
+      if (shortcutPending) {
+        shortcutPending = false;
+        queueMicrotask(listener);
+      }
+      return () => shortcutListeners.delete(listener);
+    },
+    reportState: (s) => ipcRenderer.send("desktop-agent:state", {
+      live: s?.live === true,
+      listening: s?.listening === true,
+    }),
+    hidePanel: () => ipcRenderer.send("desktop-agent:hide"),
+    getMicStatus: () => ipcRenderer.invoke("desktop-agent:mic-status"),
+    askMic: () => ipcRenderer.invoke("desktop-agent:ask-mic"),
+    onTrayStop: (cb) => subscribe("desktop-agent:tray-stop", cb),
+    onStopOtherVoice: (cb) => subscribe("desktop-agent:stop-other-voice", cb),
+    claimMic: () => ipcRenderer.send("desktop-agent:claim-mic"),
+  });
+}
+
 // Remote Crew panes reached through the app's managed SSH forward. Each pane
 // loads a port the crew's gateway opened on its own machine, so in client-only
 // mode the app's keeper must carry that port too. `forwardPorts` names the

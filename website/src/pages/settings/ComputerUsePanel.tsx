@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useState } from 'react'
+import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Lock } from 'lucide-react'
@@ -14,12 +14,18 @@ import AgentSpecNotRewrittenNotice, { agentSpecNotRewritten } from '../../compon
 import { ComputerUseSetupStatus } from './ComputerUseSetupStatus'
 import { SETUP_QUERY_PARAM } from './computerUseSetup'
 import { COMPUTER_USE_SETUP_QK, useComputerUseSetupQuery } from '../../hooks/useComputerUseSetup'
+import { useDesktopAgentOffered } from '../../hooks/useDesktopAgent'
+import { DESKTOP_AGENT_STATE_QUERY_KEY } from '../../api/desktopAgentStateQuery'
 
 // The setup dialog opens only on a click (or ?setup=1), so it is its own chunk
 // rather than part of the Settings page bundle.
 const ComputerUseSetupDialog = lazy(() =>
   import('./ComputerUseSetupDialog').then(m => ({ default: m.ComputerUseSetupDialog })),
 )
+
+// The desktop agent's setup steps show only in the macOS desktop app that started
+// this gateway, so they are their own chunk, and Settings search leaves them out.
+const DesktopAgentCard = lazy(() => import('../desktop-agent/DesktopAgentCard'))
 
 const QK = ['computer-use-config']
 /** The locked-by-policy note under the enable, which the switch's description points at. */
@@ -226,11 +232,22 @@ export function ComputerUsePanel() {
       // The setup card reads its own document, which the enable switch changes
       // (off <-> the setup state), so it must be read again too.
       if (patch && 'enabled' in patch) void qc.invalidateQueries({ queryKey: COMPUTER_USE_SETUP_QK })
+      // The desktop agent's State carries the screenshot leaf (and Computer Use itself).
+      if (patch && ('desktop_agent_screenshots' in patch || 'enabled' in patch)) void qc.invalidateQueries({ queryKey: DESKTOP_AGENT_STATE_QUERY_KEY })
     },
   })
 
   const cfg = cfgQ.data
   const busy = saveMut.isPending
+  const desktopAgentOffered = useDesktopAgentOffered()
+  // The desktop agent card's first step brings the enable switch into view.
+  const mainCardRef = useRef<HTMLDivElement | null>(null)
+  const showEnableSwitch = () => {
+    const card = mainCardRef.current
+    if (!card) return
+    card.scrollIntoView?.({ block: 'center' })
+    card.querySelector<HTMLElement>('[role="switch"]')?.focus()
+  }
   // An LTS build ignores the local opt-in; the enable is shown greyed out.
   const locked = cfg?.locked_by_policy === true
   // No policy term can lift the lock: the note names the edition, not a policy.
@@ -380,7 +397,7 @@ export function ComputerUsePanel() {
             live numeric drafts; the navigation would unmount a half-typed limit. */}
         {rereadFailed(false)}
         <SettingsCard>
-          <div data-testid="cu-main-card">
+          <div data-testid="cu-main-card" ref={mainCardRef}>
             <SettingsToggle
               label={i18nT('pages.settings.computerUsePanel.enable_computer_use')}
               hint={i18nT('pages.settings.computerUsePanel.let_the_agent_read_desktop_app_windows_through_a')}
@@ -412,6 +429,20 @@ export function ComputerUsePanel() {
       {setupOpen && (
         <Suspense fallback={null}>
           <ComputerUseSetupDialog open={setupOpen} onOpenChange={setSetupOpen} config={cfg} />
+        </Suspense>
+      )}
+
+      {desktopAgentOffered && (
+        <Suspense fallback={null}>
+          <DesktopAgentCard
+            computerUseOn={cfg.enabled}
+            permissions={cfg.permissions}
+            configReadAt={cfgQ.dataUpdatedAt}
+            saving={busy}
+            onSave={save}
+            onShowSwitch={showEnableSwitch}
+            onOpenSystemSettings={() => setPollSince(Date.now())}
+          />
         </Suspense>
       )}
 

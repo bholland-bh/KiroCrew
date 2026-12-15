@@ -23487,5 +23487,72 @@
     "task_optional": "Tarea (opcional)",
     "type_task": "Escribe una tarea para ver qué recupera.",
     "with_message": "Con este mensaje"
+  },
+  "desktopAgent": {
+    "ask": "Pregúntale a {{productName}}",
+    "panel": {
+      "steps": "Pasos",
+      "deny": "Denegar",
+      "allow": "Permitir",
+      "pause": "Pausar",
+      "resume": "Reanudar",
+      "stop": "Detener",
+      "new": "Nuevo",
+      "send": "Enviar",
+      "state_failed": "No se pudo conectar con {{productName}}",
+      "allow_mic": "Permite el micrófono en Configuración",
+      "typing": "Escritura",
+      "voice": "Voz",
+      "busy": "Sigue con la solicitud anterior",
+      "computer_use_off": "Activa Computer Use en Configuración",
+      "send_failed": "No se pudo enviar. Inténtalo de nuevo.",
+      "action_failed": "No se pudo hacer. Inténtalo de nuevo.",
+      "status_listening": "Escuchando",
+      "status_unavailable": "No disponible en este Mac",
+      "status_paused": "En pausa",
+      "status_working_in": "Trabajando en {{app}}",
+      "status_working": "Trabajando",
+      "status_stopped": "Detenido",
+      "status_done": "Hecho",
+      "voice_off": "Activa la entrada de voz en Configuración",
+      "voice_unavailable": "Configura la entrada de voz en Configuración"
+    },
+    "step": {
+      "an_app": "una app",
+      "list_apps": "Ver las apps abiertas",
+      "launch_app": "Abrir {{app}}",
+      "get_state": "Mirar {{app}}",
+      "click": "Hacer clic en {{app}}",
+      "drag": "Arrastrar en {{app}}",
+      "type_text": "Escribir en {{app}}",
+      "press_key": "Pulsar {{key}} en {{app}}",
+      "press_a_key": "Pulsar una tecla en {{app}}",
+      "set_value": "Rellenar un campo en {{app}}",
+      "scroll": "Desplazarse en {{app}}",
+      "perform_action": "Usar un control en {{app}}"
+    },
+    "shortcut": {
+      "turn_on": "Activar",
+      "error_reserved": "Otro atajo ya usa esta combinación",
+      "error_unavailable": "macOS no aceptó este atajo",
+      "error_invalid": "No es un atajo válido"
+    },
+    "card": {
+      "done": "Hecho",
+      "step_mic": "Permitir el micrófono",
+      "allow": "Permitir",
+      "mic_click_again": "Vuelve a hacer clic en Permitir",
+      "mic_unavailable": "No disponible en este Mac",
+      "mic_denied": "Activa el micrófono en Ajustes del Sistema",
+      "step_accessibility": "Permitir la accesibilidad",
+      "check_failed": "No se pudo ejecutar la comprobación",
+      "step_computer_use": "Activar Computer Use",
+      "show_switch": "Mostrar el interruptor",
+      "step_shortcut": "Elegir un atajo",
+      "share_screenshots": "Compartir capturas de pantalla",
+      "share_screenshots_tip": "Desactivado: solo el texto en pantalla sale de este Mac",
+      "speak_replies": "Leer las respuestas en voz alta",
+      "save_failed": "No se pudo guardar. Inténtalo de nuevo."
+    }
   }
 }

@@ -206,6 +206,46 @@ declare global {
     ask: (grant: 'accessibility') => Promise<string>
   }
 
+  /** The desktop agent's shortcut and setup, as the app holds them
+   *  (electron-store `desktopAgent.*`). `offered` is false when this app did
+   *  not spawn the gateway the window loads. */
+  interface DesktopAgentConfig {
+    enabled: boolean
+    hotkey: string
+    suggested: string
+    offered: boolean
+  }
+
+  /** Why the app refused a shortcut: `reserved` when another owner holds it,
+   *  `unavailable` when macOS would not register it, `invalid` when it does not
+   *  parse. Empty on success. */
+  type DesktopAgentConfigError = '' | 'reserved' | 'unavailable' | 'invalid'
+
+  type DesktopAgentMicStatus = 'granted' | 'denied' | 'not-determined' | 'restricted' | 'unknown'
+
+  /** The desktop agent's bridge (`electron/` desktop agent owner): its
+   *  shortcut, the panel window, the microphone and the tray Stop. macOS
+   *  desktop app that spawned its own gateway only; every listener returns its
+   *  unsubscribe. */
+  interface DesktopAgentAPI {
+    getConfig: () => Promise<DesktopAgentConfig>
+    setConfig: (cfg: { enabled?: boolean; hotkey?: string }) => Promise<{ ok: boolean; error: DesktopAgentConfigError }>
+    /** The shortcut was pressed; the panel decides what it means. */
+    onShortcut: (cb: () => void) => () => void
+    /** What the panel is doing, for the tray Stop item and the shortcut. */
+    reportState: (state: { live: boolean; listening: boolean }) => void
+    hidePanel: () => void
+    /** Never prompts. */
+    getMicStatus: () => Promise<DesktopAgentMicStatus>
+    /** Asks macOS for the microphone, from a setup click only. */
+    askMic: () => Promise<{ granted: boolean; error: '' | 'no_recent_input' | 'unavailable' }>
+    onTrayStop: (cb: () => void) => () => void
+    /** The panel started listening: a dashboard window's dictation stops. */
+    onStopOtherVoice: (cb: () => void) => () => void
+    /** The panel takes the microphone; the app tells every other window. */
+    claimMic: () => void
+  }
+
   /** Remote Crew pane ports the desktop app's managed SSH forward carries in
    *  client-only mode. `forwardPorts` names the ports this window's panes load
    *  and resolves once each has been tried: `up` or `down` per port, or null
@@ -468,6 +508,7 @@ declare global {
     gatewayRestartAPI?: GatewayRestartAPI
     desktopSignInAPI?: DesktopSignInAPI
     computerUseGrantAPI?: ComputerUseGrantAPI
+    desktopAgentAPI?: DesktopAgentAPI
     remoteCrewPaneAPI?: RemoteCrewPaneAPI
     crashReportsAPI?: CrashReportsAPI
     wslAPI?: WslAPI

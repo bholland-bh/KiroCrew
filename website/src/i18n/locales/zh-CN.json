@@ -22429,5 +22429,72 @@
     "task_optional": "任务（可选）",
     "type_task": "输入任务即可查看会召回什么。",
     "with_message": "随这条消息"
+  },
+  "desktopAgent": {
+    "ask": "问问 {{productName}}",
+    "panel": {
+      "steps": "步骤",
+      "deny": "拒绝",
+      "allow": "允许",
+      "pause": "暂停",
+      "resume": "恢复",
+      "stop": "停止",
+      "new": "新建",
+      "send": "发送",
+      "state_failed": "无法连接 {{productName}}",
+      "allow_mic": "请在设置中允许使用麦克风",
+      "typing": "打字",
+      "voice": "语音",
+      "busy": "仍在处理上一个请求",
+      "computer_use_off": "请在设置中开启 Computer Use",
+      "send_failed": "无法发送，请重试。",
+      "action_failed": "无法完成，请重试。",
+      "status_listening": "聆听中",
+      "status_unavailable": "此 Mac 上不可用",
+      "status_paused": "已暂停",
+      "status_working_in": "正在 {{app}} 中操作",
+      "status_working": "工作中",
+      "status_stopped": "已停止",
+      "status_done": "完成",
+      "voice_off": "请在设置中开启语音输入",
+      "voice_unavailable": "请在设置中设置语音输入"
+    },
+    "step": {
+      "an_app": "某个应用",
+      "list_apps": "查看打开的应用",
+      "launch_app": "打开 {{app}}",
+      "get_state": "查看 {{app}}",
+      "click": "在 {{app}} 中点击",
+      "drag": "在 {{app}} 中拖动",
+      "type_text": "在 {{app}} 中输入",
+      "press_key": "在 {{app}} 中按 {{key}}",
+      "press_a_key": "在 {{app}} 中按键",
+      "set_value": "在 {{app}} 中填写字段",
+      "scroll": "在 {{app}} 中滚动",
+      "perform_action": "在 {{app}} 中使用控件"
+    },
+    "shortcut": {
+      "turn_on": "开启",
+      "error_reserved": "已有其他快捷键使用此组合",
+      "error_unavailable": "macOS 不接受此快捷键",
+      "error_invalid": "不是有效的快捷键"
+    },
+    "card": {
+      "done": "完成",
+      "step_mic": "允许使用麦克风",
+      "allow": "允许",
+      "mic_click_again": "请再次点击“允许”",
+      "mic_unavailable": "此 Mac 上不可用",
+      "mic_denied": "在系统设置中开启麦克风",
+      "step_accessibility": "允许辅助功能",
+      "check_failed": "无法运行检查",
+      "step_computer_use": "开启 Computer Use",
+      "show_switch": "显示开关",
+      "step_shortcut": "选择快捷键",
+      "share_screenshots": "共享截图",
+      "share_screenshots_tip": "关闭时：只有屏幕上的文字会离开此 Mac",
+      "speak_replies": "朗读回复",
+      "save_failed": "无法保存，请重试。"
+    }
   }
 }

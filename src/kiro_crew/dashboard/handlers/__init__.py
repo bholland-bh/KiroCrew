@@ -1074,6 +1074,17 @@ from kiro_crew.dashboard.handlers.computer_use import (  # noqa: E402, F401
     api_computer_use_invoke,
 )
 
+# The owner's desktop agent panel on macOS: its state, summon, ask and the run controls.
+from kiro_crew.dashboard.handlers.computer_use_desktop_agent import (  # noqa: E402, F401
+    api_desktop_agent_ask,
+    api_desktop_agent_pause,
+    api_desktop_agent_read,
+    api_desktop_agent_resume,
+    api_desktop_agent_stop,
+    api_desktop_agent_summon,
+    bind_desktop_agent,
+)
+
 # The owner's Computer Use live stream: the panel's visibility and frame acks.
 from kiro_crew.dashboard.handlers.computer_use_live import (  # noqa: E402, F401
     api_computer_use_live_ack,
