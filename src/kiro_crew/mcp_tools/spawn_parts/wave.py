@@ -29,7 +29,8 @@ from kiro_crew.mcp_shared import DEFERRED_STEP_WORKERS, DeferredTool
 from kiro_crew.mcp_tools.spawn_parts.listing import _queued_why, stopped_run_note
 from kiro_crew.platform import redact_via_context as redact
 from kiro_crew.subagent_read_collected import post_mark_collected
-from kiro_crew.validation import (
+from kiro_crew.validation import (  # noqa: F401 -- MAX_MEDIUM_STRING: the facade serves it
+    MAX_LONG_STRING,
     MAX_MEDIUM_STRING,
     MAX_RESPONSE_LEN,
     MAX_SHORT_STRING,
@@ -274,12 +275,17 @@ def spawn_sub_agents(name: str, args: dict[str, Any]) -> "str | DeferredTool":
         return result_text
 
     # Validate individual agent entries (schema guarantees dict entries)
-    for entry in agents_input:
+    for i, entry in enumerate(agents_input):
         p = entry.get("prompt", "")
         if not isinstance(p, str):
             return "Error: each agents[] member's 'prompt' must be a string"
-        if len(p) > MAX_MEDIUM_STRING:
-            entry["prompt"] = p[:MAX_MEDIUM_STRING]
+        if len(p) > MAX_LONG_STRING:
+            # A brief takes spawn_run's bound and is refused past it in the
+            # validator's words, before anything spawns: a cut one loses its end.
+            return (
+                f"Error: agents[{i}].prompt: exceeds max length {MAX_LONG_STRING} "
+                f"(got {len(p)}, trim {len(p) - MAX_LONG_STRING} chars)"
+            )
         a = entry.get("agent_or_mode") or ""
         if not isinstance(a, str):
             # A non-string here is unbounded by the length clamp below and
@@ -309,7 +315,7 @@ def spawn_sub_agents(name: str, args: dict[str, Any]) -> "str | DeferredTool":
     )
 
     # The parked step retains its members until each is submitted, so it keeps
-    # only the two clamped fields it reads; any other key a caller sent is
+    # only the two bounded fields it reads; any other key a caller sent is
     # dropped here, as the blocking tool ignored it.
     pending = [
         {"prompt": entry["prompt"], "agent_or_mode": entry.get("agent_or_mode") or ""}
