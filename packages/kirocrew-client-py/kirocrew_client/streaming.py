@@ -1,4 +1,4 @@
-"""Streaming helpers: the three operations that can answer with server-sent events.
+"""Streaming helpers: the four operations that can answer with server-sent events.
 
 The spec describes the event payloads, and OpenAPI 3.1 has no way to say "a
 stream of these", so no generator writes this part. It is short: build the same
@@ -69,6 +69,19 @@ def _instance(conversation: str | None, bot: list[str] | None, since: int | None
     }
 
 
+def _chat(chat_id: str, response_id: str | None, starting_after: int | None) -> dict[str, Any]:
+    return {
+        "method": "GET",
+        "path": "/v1/crew/chats/{chat_id}/stream",
+        "path_params": {"chat_id": chat_id},
+        "query": {"response_id": response_id, "starting_after": starting_after},
+        "headers": {"Crew-API-Version": None},
+        "body": None,
+        "body_kind": None,
+        "auth": ["bearer"],
+    }
+
+
 def _parse(request: httpx.Request, event: str, data: str, model: type[T]) -> T:
     """One event, or the refusal a stream ends with, or CrewResponseError for a body off the spec.
 
@@ -128,6 +141,13 @@ def stream_events(
     return _events(t, _instance(conversation, bot, since), m.Event)
 
 
+def stream_chat(
+    t: Transport, chat_id: str, *, response_id: str | None = None, starting_after: int | None = None
+) -> Iterator[m.ResponseStreamEvent]:
+    """GET /v1/crew/chats/{chat_id}/stream: a chat's running turn, for the owner. Resume with ``response_id`` and ``starting_after``."""
+    return _events(t, _chat(chat_id, response_id, starting_after), m.ResponseStreamEvent)
+
+
 def astream_response(
     t: AsyncTransport, body: m.CreateResponseRequest | dict[str, Any], *, idempotency_key: str | None = None
 ) -> AsyncIterator[m.ResponseStreamEvent]:
@@ -147,3 +167,10 @@ def astream_events(
 ) -> AsyncIterator[m.Event]:
     """The asyncio form of ``stream_events``."""
     return _aevents(t, _instance(conversation, bot, since), m.Event)
+
+
+def astream_chat(
+    t: AsyncTransport, chat_id: str, *, response_id: str | None = None, starting_after: int | None = None
+) -> AsyncIterator[m.ResponseStreamEvent]:
+    """The asyncio form of ``stream_chat``."""
+    return _aevents(t, _chat(chat_id, response_id, starting_after), m.ResponseStreamEvent)

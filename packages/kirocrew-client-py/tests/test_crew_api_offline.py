@@ -21,8 +21,10 @@ from kirocrew_client import (
     CrewResponseError,
     aio,
     api,
+    astream_chat,
     astream_response,
     models,
+    stream_chat,
     stream_events,
     stream_response,
 )
@@ -445,3 +447,131 @@ def test_an_unknown_name_is_an_attribute_error() -> None:
 
     with pytest.raises(AttributeError):
         kirocrew_client.NoSuchName  # noqa: B018
+
+
+@pytest.mark.parametrize("resume", [False, True])
+def test_stream_chat_sends_the_path_and_cursor_and_yields_before_the_end(resume: bool) -> None:
+    seen: list[httpx.Request] = []
+    read_end = False
+
+    class Body(httpx.SyncByteStream):
+        def __iter__(self):
+            nonlocal read_end
+            yield b'event: response.output_text.delta\ndata: {"type":"response.output_text.delta","sequence_number":1,"delta":"hi"}\n\n'
+            read_end = True
+            yield b'event: response.completed\ndata: {"type":"response.completed","sequence_number":2}\n\n'
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, stream=Body(), headers={"content-type": "text/event-stream"})
+
+    with _crew(handler, token="tok-1") as crew:
+        events = stream_chat(
+            crew,
+            "chat/1",
+            response_id="resp_1" if resume else None,
+            starting_after=0 if resume else None,
+        )
+        first = next(events)
+        assert (first.type, first.delta) == ("response.output_text.delta", "hi")
+        assert not read_end
+        assert [event.type for event in events] == ["response.completed"]
+    assert len(seen) == 1
+    request = seen[0]
+    assert request.method == "GET"
+    assert request.url.raw_path.split(b"?")[0] == b"/v1/crew/chats/chat%2F1/stream"
+    assert dict(request.url.params) == ({"response_id": "resp_1", "starting_after": "0"} if resume else {})
+    assert request.headers["accept"] == "text/event-stream"
+    assert request.headers["authorization"] == "Bearer tok-1"
+    assert request.headers["crew-api-version"] == "1.0"
+    assert request.content == b""
+
+
+def test_stream_chat_raises_a_404_before_any_event_without_retrying() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(
+            404,
+            json={
+                "error": {
+                    "type": "invalid_request_error",
+                    "code": "turn_not_running",
+                    "message": "idle",
+                }
+            },
+        )
+
+    with _crew(handler) as crew:
+        with pytest.raises(CrewApiError) as caught:
+            next(stream_chat(crew, "chat_1"))
+    assert (caught.value.status, caught.value.code) == (404, "turn_not_running")
+    assert len(seen) == 1
+
+
+@pytest.mark.parametrize("resume", [False, True])
+def test_astream_chat_sends_the_path_and_cursor_and_yields_before_the_end(resume: bool) -> None:
+    seen: list[httpx.Request] = []
+    read_end = False
+
+    class Body(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            nonlocal read_end
+            yield b'event: response.output_text.delta\ndata: {"type":"response.output_text.delta","sequence_number":1,"delta":"hi"}\n\n'
+            read_end = True
+            yield b'event: response.completed\ndata: {"type":"response.completed","sequence_number":2}\n\n'
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, stream=Body(), headers={"content-type": "text/event-stream"})
+
+    async def run() -> None:
+        async with _acrew(handler, token="tok-1") as crew:
+            events = astream_chat(
+                crew,
+                "chat/1",
+                response_id="resp_1" if resume else None,
+                starting_after=0 if resume else None,
+            )
+            first = await events.__anext__()
+            assert (first.type, first.delta) == ("response.output_text.delta", "hi")
+            assert not read_end
+            assert [event.type async for event in events] == ["response.completed"]
+
+    asyncio.run(run())
+    assert len(seen) == 1
+    request = seen[0]
+    assert request.method == "GET"
+    assert request.url.raw_path.split(b"?")[0] == b"/v1/crew/chats/chat%2F1/stream"
+    assert dict(request.url.params) == ({"response_id": "resp_1", "starting_after": "0"} if resume else {})
+    assert request.headers["accept"] == "text/event-stream"
+    assert request.headers["authorization"] == "Bearer tok-1"
+    assert request.headers["crew-api-version"] == "1.0"
+    assert request.content == b""
+
+
+def test_astream_chat_raises_a_404_before_any_event_without_retrying() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(
+            404,
+            json={
+                "error": {
+                    "type": "invalid_request_error",
+                    "code": "turn_not_running",
+                    "message": "idle",
+                }
+            },
+        )
+
+    async def run() -> None:
+        async with _acrew(handler) as crew:
+            with pytest.raises(CrewApiError) as caught:
+                await astream_chat(crew, "chat_1").__anext__()
+        assert (caught.value.status, caught.value.code) == (404, "turn_not_running")
+
+    asyncio.run(run())
+    assert len(seen) == 1

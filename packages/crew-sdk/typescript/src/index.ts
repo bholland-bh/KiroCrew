@@ -109,6 +109,8 @@ export interface Crew {
   resumeResponse(responseId: string, options?: StreamOptions & { startingAfter?: number }): AsyncGenerator<ResponseStreamEvent>;
   /** GET /v1/crew/events as an event stream. Pass the last `seq` you handled as `since` to resume. */
   streamEvents(options?: StreamOptions & { conversation?: string; bot?: string[]; since?: number }): AsyncGenerator<CrewEvent>;
+  /** Follow a chat's running turn (owner only); resume with responseId and startingAfter. */
+  streamChat(chatId: string, options?: StreamOptions & { responseId?: string; startingAfter?: number }): AsyncGenerator<ResponseStreamEvent>;
 }
 
 export function createCrew(options: CrewOptions = {}): Crew {
@@ -209,6 +211,14 @@ export function createCrew(options: CrewOptions = {}): Crew {
         'GET',
         `/v1/responses/${encodeURIComponent(responseId)}`,
         { stream: true, starting_after: stream?.startingAfter },
+        undefined,
+        stream,
+      ),
+    streamChat: (chatId, stream) =>
+      sse(
+        'GET',
+        `/v1/crew/chats/${encodeURIComponent(chatId)}/stream`,
+        { response_id: stream?.responseId, starting_after: stream?.startingAfter },
         undefined,
         stream,
       ),

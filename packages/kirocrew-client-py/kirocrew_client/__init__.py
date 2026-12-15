@@ -46,9 +46,11 @@ if TYPE_CHECKING:
     from .errors import ErrorCode, KiroCrewError
     from .streaming import (
         aresume_response,
+        astream_chat,
         astream_events,
         astream_response,
         resume_response,
+        stream_chat,
         stream_events,
         stream_response,
     )
@@ -82,9 +84,11 @@ _LAZY: dict[str, tuple[str, str | None]] = {
     "api": ("_generated.operations", None),
     "models": ("_generated.models", None),
     "aresume_response": ("streaming", "aresume_response"),
+    "astream_chat": ("streaming", "astream_chat"),
     "astream_events": ("streaming", "astream_events"),
     "astream_response": ("streaming", "astream_response"),
     "resume_response": ("streaming", "resume_response"),
+    "stream_chat": ("streaming", "stream_chat"),
     "stream_events": ("streaming", "stream_events"),
     "stream_response": ("streaming", "stream_response"),
 }
@@ -117,10 +121,12 @@ __all__ = [
     "aio",
     "api",
     "aresume_response",
+    "astream_chat",
     "astream_events",
     "astream_response",
     "models",
     "resume_response",
+    "stream_chat",
     "stream_events",
     "stream_response",
 ]
