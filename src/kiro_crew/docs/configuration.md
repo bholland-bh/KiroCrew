@@ -1465,7 +1465,7 @@ See [iMessage](imessage-integration.md).
 
 ### Channel servers
 
-A chat app served as a channel MCP server for your bots, beside the built-in channels, which do not change. Off by default; both keys take effect after a restart.
+A chat app served as a channel MCP server for your bots, beside the built-in channels, which do not change. Experimental: nothing here runs unless the `channel_servers` Feature Preview is on (Settings > Developer > Feature previews, off by default), and a change takes effect after a restart. Kiro Crew ships a Slack server: name it with `"command": ["<the gateway's python>", "-m", "kirocrew_channel_slack"]`, and put the Slack tokens in an owner-only file named by `SLACK_ENV_FILE` in `env` (with `CHANNEL_REAL` set to `1` for real Slack).
 
 | Key | Description | Default |
 |-----|-------------|---------|
