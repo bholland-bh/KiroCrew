@@ -1332,12 +1332,19 @@ async def _turn_build_prompt(turn: _ChatTurn) -> None:
         )
         # A Slack message the linked-thread route handed over names its sender on
         # its row: the turn carries the ``[CURRENT USER]`` line a Slack turn carries.
-        from kiro_crew.slack.sender_label import label_of
+        from kiro_crew.slack.sender_label import label_of, label_sender_id
 
         _slack_user = label_of(_current_replay_message)
         _slack_user_kwargs: dict[str, Any] = (
             {"user_display_name": _slack_user} if _slack_user else {}
         )
+        if _slack_user:
+            # A Slack message opened this turn: its sender's role line and block,
+            # and the owner's one notice that the people they share with are guests.
+            from kiro_crew.slack import roles_notice
+
+            _slack_user_kwargs["slack_sender"] = label_sender_id(_slack_user)
+            await roles_notice.send_if_due(state.slack_client)
         # A Slack thread reply that names the bot nowhere and may go unanswered
         # (``route_linked_thread``): the guidance tells the agent to judge who it is for.
         if turn._mirror_reply_only and turn._directive_channel_origin:
